@@ -439,3 +439,18 @@ Dongyoon runs it, it is reported as a separate arm, not substituted.
 **Retired:** method `ours5` (top-5 = the same tile at 5 G values) is retired: 5c showed it benchmarks variants of one tile and changes nothing (REPORT_5 F6). `ours5d` (5 distinct tiles) replaces it.
 **Display names** (reports only; CSV keys unchanged): ours1 = Model, ours1pc = Model+cap, ours5d = Model top5, ours_auto = Hybrid, ours_auto_h = Hybrid strict, ind_auto = Inductor autotune,
 ind_triton = Inductor autotune (Triton), cublas = cuBLAS, tritonblas = tritonBLAS-style.
+
+### Amendment 7c: 2026-11-28, written BEFORE any new H100 data (register-spilling tiles are feasible on SM >= 90)
+**Why.** REPORT_7 section 10: on sm_90 (Triton 3.2, torch 2.6) every fp8 tile with 128 fp32 accumulator values per thread spills registers. This happens in
+Inductor's own `scaled_mm` template as well as in ours, because `_scaled_mm`'s default precision (`use_fast_accum=False`) is written as `acc += tl.dot(a, b)`.
+Inductor's autotuner compiles, benchmarks and can pick spilling template kernels. Under R5-C ("feasible = compiles, 0 spills, SMEM within limit") our calibration,
+selection and oracle exclude them, so on Hopper our search space lacks tiles that the baseline we compare against may use.
+**Rule (frozen).** On GPUs with compute capability >= 9.0 (decided by `torch.cuda.get_device_capability()` at timing time), a tile that spills registers is
+feasible: it is timed under the same sustained protocol as any other tile, enters the profile (eff, occupancy from its compiled registers/SMEM), is a candidate
+for every selector, and is in the oracle pool. Compile failure and SMEM above the per-block limit still make a tile infeasible. Every profile records n_regs,
+n_spills and shared per tile, so spilling tiles can be identified in every result.
+**Unchanged.** Below compute capability 9.0 (RTX 6000 Ada, L40S) R5-C applies exactly as before (0 spills required). The L40S held-out run (Amendments
+5e/5f/5g and 7 part B, criterion 3) is therefore unaffected. Time model, selectors, 5g/5h rules and thresholds are unchanged.
+**Kernel check.** `eval/r7_kernel_check_verdict.py` criterion 2 (the fastest non-spilling fp8 tile within 1.10x of the fastest tile) becomes INFORMATION only.
+The fp8 H100 reruns are gated only on criterion 1 (every Inductor kernel within the pre-registered error tolerance of cuBLAS: fp8 5e-2, bf16 1e-2).
+**Reporting.** H100 results state how many picks, and how many oracle-pool tiles, spill.
