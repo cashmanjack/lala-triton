@@ -1,0 +1,1466 @@
+{
+ "Ada": {
+  "compile_cost_s": {
+   "bf16": {
+    "top1_compile_s": 2.28430712223053,
+    "top5_compile_s": 3.1940029495239255,
+    "incremental_per_candidate_s": 0.22742395682334893,
+    "stock_compile_s": 4.261784606933594
+   },
+   "fp8": {
+    "top1_compile_s": 2.3059781789779663,
+    "top5_compile_s": 3.443304246902466,
+    "incremental_per_candidate_s": 0.2843315169811249,
+    "stock_compile_s": 13.363946590995788
+   }
+  },
+  "llama3-8b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 9
+    },
+    "Hybrid": {
+     "static": 80,
+     "reuse": 26
+    },
+    "Hybrid strict": {
+     "static": 106,
+     "reuse": 40
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.055012133579165,
+     "pred_geomean_ratio": 1.416977688417979,
+     "pred_worst_ratio": 2.2646134366908584,
+     "worst_shape": "('down', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 7,
+      "low_s": 1.5919676977634425,
+      "high_s": 15.990149855613708
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "128x128x128_w8_s2",
+      "16x32x128_w4_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0069261107001488,
+     "pred_geomean_ratio": 1.0598573345069198,
+     "pred_worst_ratio": 1.7538764704652694,
+     "worst_shape": "('down', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.1371197841167446,
+      "high_s": 11.421535611152649
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "128x128x128_w8_s2",
+      "16x32x128_w4_s4",
+      "64x64x128_w4_s4",
+      "128x64x128_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0000207357432007,
+     "pred_geomean_ratio": 1.000087640867213,
+     "pred_worst_ratio": 1.0024568498768232,
+     "worst_shape": "('gate_up', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.6822718704700468,
+      "high_s": 6.852921366691589
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "128x128x128_w8_s2",
+      "16x32x128_w4_s4",
+      "64x64x128_w4_s4",
+      "128x64x128_w4_s2",
+      "128x256x32_w8_s3",
+      "256x128x64_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.22742395682334893,
+      "high_s": 2.28430712223053
+     }
+    }
+   }
+  },
+  "llama3-8b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 8
+    },
+    "Hybrid": {
+     "static": 130,
+     "reuse": 36
+    },
+    "Hybrid strict": {
+     "static": 140,
+     "reuse": 44
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0333255571324924,
+     "pred_geomean_ratio": 1.2520714705407157,
+     "pred_worst_ratio": 1.7784408176324176,
+     "worst_shape": "('down', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 6,
+      "low_s": 1.7059891018867495,
+      "high_s": 13.835869073867798
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "64x256x128_w4_s3",
+      "16x64x128_w2_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0048913554675885,
+     "pred_geomean_ratio": 1.0462525057103373,
+     "pred_worst_ratio": 1.5443483073956155,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 1.1373260679244996,
+      "high_s": 9.223912715911865
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "64x256x128_w4_s3",
+      "16x64x128_w2_s4",
+      "64x64x128_w4_s2",
+      "64x128x128_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.5686630339622498,
+      "high_s": 4.611956357955933
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "64x256x128_w4_s3",
+      "16x64x128_w2_s4",
+      "64x64x128_w4_s2",
+      "64x128x128_w4_s2",
+      "16x128x16_w4_s2",
+      "128x256x64_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     }
+    }
+   }
+  },
+  "qwen2.5-7b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 7
+    },
+    "Hybrid": {
+     "static": 75,
+     "reuse": 22
+    },
+    "Hybrid strict": {
+     "static": 101,
+     "reuse": 42
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0621533994123922,
+     "pred_geomean_ratio": 1.4924715915830205,
+     "pred_worst_ratio": 2.588663731611117,
+     "worst_shape": "('down', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.1371197841167446,
+      "high_s": 11.421535611152649
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0073463941053973,
+     "pred_geomean_ratio": 1.0614663359374554,
+     "pred_worst_ratio": 1.757636905733798,
+     "worst_shape": "('down', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.6822718704700468,
+      "high_s": 6.852921366691589
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w8_s2",
+      "64x64x128_w4_s4",
+      "128x64x128_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.000140648492096,
+     "pred_geomean_ratio": 1.004102273832071,
+     "pred_worst_ratio": 1.1214569728731774,
+     "worst_shape": "('qkv', 32)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.22742395682334893,
+      "high_s": 2.28430712223053
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s2",
+      "256x128x64_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w8_s2",
+      "64x64x128_w4_s4",
+      "128x64x128_w4_s2",
+      "32x32x128_w4_s2",
+      "256x128x64_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     }
+    }
+   }
+  },
+  "qwen2.5-7b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 7
+    },
+    "Hybrid": {
+     "static": 128,
+     "reuse": 31
+    },
+    "Hybrid strict": {
+     "static": 138,
+     "reuse": 41
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.042710479778806,
+     "pred_geomean_ratio": 1.3303758370488055,
+     "pred_worst_ratio": 2.031318743656453,
+     "worst_shape": "('down', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.4216575849056245,
+      "high_s": 11.529890894889832
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "16x32x128_w2_s4",
+      "64x256x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0052566609663238,
+     "pred_geomean_ratio": 1.0440540144701822,
+     "pred_worst_ratio": 1.5118468036161596,
+     "worst_shape": "('down', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.8529945509433747,
+      "high_s": 6.917934536933899
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "16x32x128_w2_s4",
+      "64x256x128_w4_s3",
+      "64x64x128_w4_s2",
+      "64x128x128_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.2843315169811249,
+      "high_s": 2.3059781789779663
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s3",
+      "16x32x128_w2_s4",
+      "64x256x128_w4_s3",
+      "64x64x128_w4_s2",
+      "64x128x128_w4_s2",
+      "16x128x16_w4_s2",
+      "128x256x64_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     }
+    }
+   }
+  }
+ },
+ "L40S": {
+  "compile_cost_s": {
+   "bf16": {
+    "top1_compile_s": 3.3621363639831543,
+    "top5_compile_s": 4.3152117853164675,
+    "incremental_per_candidate_s": 0.2382688553333283,
+    "stock_compile_s": 5.671000891494751
+   },
+   "fp8": {
+    "top1_compile_s": 3.4045883417129517,
+    "top5_compile_s": 4.689705953216553,
+    "incremental_per_candidate_s": 0.3212794028759003,
+    "stock_compile_s": 16.828097364425663
+   }
+  },
+  "llama3-8b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 8
+    },
+    "Hybrid": {
+     "static": 109,
+     "reuse": 37
+    },
+    "Hybrid strict": {
+     "static": 115,
+     "reuse": 43
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.040600198145066,
+     "pred_geomean_ratio": 1.2127664949662575,
+     "pred_worst_ratio": 1.710281637590721,
+     "worst_shape": "('down', 8)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 6,
+      "low_s": 1.4296131319999699,
+      "high_s": 20.172818183898926
+     },
+     "measured_check": {
+      "n": 2,
+      "geomean": 1.0709791965638606,
+      "worst": 1.0769637876526976,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "128x64x128_w4_s2",
+      "16x64x128_w2_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.003584584483912,
+     "pred_geomean_ratio": 1.0163824925687384,
+     "pred_worst_ratio": 1.1358496426233364,
+     "worst_shape": "('down', 512)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 0.9530754213333132,
+      "high_s": 13.448545455932617
+     },
+     "measured_check": {
+      "n": 9,
+      "geomean": 1.0098657220672416,
+      "worst": 1.0769637876526976,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "128x64x128_w4_s2",
+      "16x64x128_w2_s4",
+      "128x128x64_w4_s3",
+      "32x64x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.4765377106666566,
+      "high_s": 6.724272727966309
+     },
+     "measured_check": {
+      "n": 12,
+      "geomean": 1.0058126402299248,
+      "worst": 1.0769637876526976,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "128x64x128_w4_s2",
+      "16x64x128_w2_s4",
+      "128x128x64_w4_s3",
+      "32x64x128_w4_s3",
+      "16x64x128_w2_s2",
+      "256x32x32_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 12,
+      "geomean": 1.0058126402299248,
+      "worst": 1.0769637876526976,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "llama3-8b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 8
+    },
+    "Hybrid": {
+     "static": 138,
+     "reuse": 39
+    },
+    "Hybrid strict": {
+     "static": 140,
+     "reuse": 43
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0292192395577082,
+     "pred_geomean_ratio": 1.1509651769608442,
+     "pred_worst_ratio": 1.7603543480519892,
+     "worst_shape": "('down', 512)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 6,
+      "low_s": 1.9276764172554017,
+      "high_s": 20.42753005027771
+     },
+     "measured_check": {
+      "n": 5,
+      "geomean": 1.0475961005386416,
+      "worst": 1.213708401251326,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "64x128x128_w4_s4",
+      "16x128x128_w4_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0034451411728917,
+     "pred_geomean_ratio": 1.0139077121864728,
+     "pred_worst_ratio": 1.1252230948587232,
+     "worst_shape": "('down', 512)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 1.2851176115036012,
+      "high_s": 13.618353366851807
+     },
+     "measured_check": {
+      "n": 9,
+      "geomean": 0.9744935808954669,
+      "worst": 1.0,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "64x128x128_w4_s4",
+      "16x128x128_w4_s4",
+      "128x128x128_w4_s3",
+      "64x64x64_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.6425588057518006,
+      "high_s": 6.809176683425903
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 0.9790822284871705,
+      "worst": 1.0,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "64x128x128_w4_s4",
+      "16x128x128_w4_s4",
+      "128x128x128_w4_s3",
+      "64x64x64_w4_s3",
+      "16x128x16_w4_s2",
+      "128x256x128_w8_s1"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 0.9790822284871705,
+      "worst": 1.0,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "qwen2.5-7b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 9
+    },
+    "Hybrid": {
+     "static": 106,
+     "reuse": 37
+    },
+    "Hybrid strict": {
+     "static": 116,
+     "reuse": 46
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0506827662723737,
+     "pred_geomean_ratio": 1.2923942553286158,
+     "pred_worst_ratio": 2.138478179392277,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 7,
+      "low_s": 1.6678819873332982,
+      "high_s": 23.53495454788208
+     },
+     "measured_check": {
+      "n": 4,
+      "geomean": 1.093276972618835,
+      "worst": 1.2497452823355948,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "16x64x128_w2_s4",
+      "128x128x64_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0052927959112907,
+     "pred_geomean_ratio": 1.0417781951184641,
+     "pred_worst_ratio": 1.564490760215992,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.1913442766666416,
+      "high_s": 16.81068181991577
+     },
+     "measured_check": {
+      "n": 9,
+      "geomean": 1.004951491660516,
+      "worst": 1.0660065572174051,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "16x64x128_w2_s4",
+      "128x128x64_w4_s3",
+      "64x32x128_w4_s2",
+      "128x64x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0000727692604574,
+     "pred_geomean_ratio": 1.0002127406028893,
+     "pred_worst_ratio": 1.0034938094564472,
+     "worst_shape": "('gate_up', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.7148065659999849,
+      "high_s": 10.086409091949463
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 1.0029059495467005,
+      "worst": 1.0660065572174051,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x64_w4_s3",
+      "256x128x64_w8_s3",
+      "16x64x128_w2_s4",
+      "128x128x64_w4_s3",
+      "64x32x128_w4_s2",
+      "128x64x128_w4_s3",
+      "128x32x128_w4_s3",
+      "16x32x16_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.2382688553333283,
+      "high_s": 3.3621363639831543
+     },
+     "measured_check": {
+      "n": 12,
+      "geomean": 0.9924785516374727,
+      "worst": 1.0,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "qwen2.5-7b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 8
+    },
+    "Hybrid": {
+     "static": 138,
+     "reuse": 42
+    },
+    "Hybrid strict": {
+     "static": 140,
+     "reuse": 46
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0380964180189225,
+     "pred_geomean_ratio": 1.2170340341538246,
+     "pred_worst_ratio": 1.8259647377597352,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 6,
+      "low_s": 1.9276764172554017,
+      "high_s": 20.42753005027771
+     },
+     "measured_check": {
+      "n": 3,
+      "geomean": 1.0690740369265914,
+      "worst": 1.194097746769597,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0047860366941126,
+     "pred_geomean_ratio": 1.0373590152321994,
+     "pred_worst_ratio": 1.4846407337384913,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 1.2851176115036012,
+      "high_s": 13.618353366851807
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 0.9078695084677516,
+      "worst": 1.194097746769597,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w4_s3",
+      "64x64x128_w4_s2",
+      "128x64x128_w4_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.000000500736647,
+     "pred_geomean_ratio": 1.0000012469744273,
+     "pred_worst_ratio": 1.000017491143437,
+     "worst_shape": "('gate_up', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.6425588057518006,
+      "high_s": 6.809176683425903
+     },
+     "measured_check": {
+      "n": 13,
+      "geomean": 0.9072444523226014,
+      "worst": 1.0254994644508708,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x256x128_w8_s2",
+      "16x64x128_w2_s4",
+      "128x128x128_w4_s3",
+      "64x64x128_w4_s2",
+      "128x64x128_w4_s4",
+      "16x32x128_w4_s2",
+      "16x128x16_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 15,
+      "geomean": 0.9190964283054183,
+      "worst": 1.0254994644508708,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  }
+ },
+ "H100": {
+  "compile_cost_s": {
+   "bf16": {
+    "top1_compile_s": 1.887757420539856,
+    "top5_compile_s": 2.7853470176696775,
+    "incremental_per_candidate_s": 0.2243973992824554,
+    "stock_compile_s": 4.264616333961486
+   },
+   "fp8": {
+    "top1_compile_s": 1.9384621381759644,
+    "top5_compile_s": 2.94733078918457,
+    "incremental_per_candidate_s": 0.25221716275215145,
+    "stock_compile_s": 16.06238968544006
+   }
+  },
+  "llama3-8b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 8
+    },
+    "Hybrid": {
+     "static": 100,
+     "reuse": 23
+    },
+    "Hybrid strict": {
+     "static": 108,
+     "reuse": 29
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0473487731355045,
+     "pred_geomean_ratio": 1.3915714208596783,
+     "pred_worst_ratio": 3.3865685413146482,
+     "worst_shape": "('down', 8)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 6,
+      "low_s": 1.3463843956947323,
+      "high_s": 11.326544523239136
+     },
+     "measured_check": {
+      "n": 5,
+      "geomean": 1.9056718208768553,
+      "worst": 3.6113763978808624,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x128x64_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0026292401577537,
+     "pred_geomean_ratio": 1.0096269693187743,
+     "pred_worst_ratio": 1.1367562014790904,
+     "worst_shape": "('down', 32)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 0.8975895971298216,
+      "high_s": 7.551029682159424
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 0.9537795140893703,
+      "worst": 1.1420544295415787,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x128x64_w4_s2",
+      "128x256x32_w8_s4",
+      "32x64x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.4487947985649108,
+      "high_s": 3.775514841079712
+     },
+     "measured_check": {
+      "n": 13,
+      "geomean": 0.9531504062859252,
+      "worst": 1.1420544295415787,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x128x64_w4_s2",
+      "128x256x32_w8_s4",
+      "32x64x128_w4_s3",
+      "256x32x32_w4_s3",
+      "32x128x32_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 13,
+      "geomean": 0.9531504062859252,
+      "worst": 1.1420544295415787,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "llama3-8b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 6
+    },
+    "Hybrid": {
+     "static": 95,
+     "reuse": 21
+    },
+    "Hybrid strict": {
+     "static": 106,
+     "reuse": 25
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0589467456034993,
+     "pred_geomean_ratio": 1.274575700570353,
+     "pred_worst_ratio": 2.1522121722749614,
+     "worst_shape": "('down', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 4,
+      "low_s": 1.0088686510086058,
+      "high_s": 7.753848552703857
+     },
+     "measured_check": {
+      "n": 6,
+      "geomean": 1.2111323426859149,
+      "worst": 1.5224820550352836,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "256x128x64_w8_s4",
+      "16x32x128_w2_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0067912195144961,
+     "pred_geomean_ratio": 1.0515801460881626,
+     "pred_worst_ratio": 1.4674411234910012,
+     "worst_shape": "('down', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 2,
+      "low_s": 0.5044343255043029,
+      "high_s": 3.8769242763519287
+     },
+     "measured_check": {
+      "n": 12,
+      "geomean": 1.0228204466508388,
+      "worst": 1.3764357285122482,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "256x128x64_w8_s4",
+      "16x32x128_w2_s4",
+      "64x128x128_w4_s4",
+      "32x64x128_w4_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 14,
+      "geomean": 1.0023309672983411,
+      "worst": 1.3764357285122482,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "256x128x64_w8_s4",
+      "16x32x128_w2_s4",
+      "64x128x128_w4_s4",
+      "32x64x128_w4_s4",
+      "16x128x64_w4_s4",
+      "16x256x64_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 0,
+      "low_s": 0.0,
+      "high_s": 0.0
+     },
+     "measured_check": {
+      "n": 14,
+      "geomean": 1.0023309672983411,
+      "worst": 1.3764357285122482,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "qwen2.5-7b bf16": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 9
+    },
+    "Hybrid": {
+     "static": 102,
+     "reuse": 32
+    },
+    "Hybrid strict": {
+     "static": 104,
+     "reuse": 36
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0577205480901521,
+     "pred_geomean_ratio": 1.4963404592008132,
+     "pred_worst_ratio": 3.8849350703953895,
+     "worst_shape": "('down', 8)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 7,
+      "low_s": 1.5707817949771878,
+      "high_s": 13.214301943778992
+     },
+     "measured_check": {
+      "n": 6,
+      "geomean": 1.9342140956967726,
+      "worst": 3.8939293957944185,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x64x64_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.001447955732982,
+     "pred_geomean_ratio": 1.0078200762058807,
+     "pred_worst_ratio": 1.2101480233438247,
+     "worst_shape": "('qkv', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.1219869964122768,
+      "high_s": 9.43878710269928
+     },
+     "measured_check": {
+      "n": 11,
+      "geomean": 1.0835896266411706,
+      "worst": 1.6321924079591899,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x64x64_w4_s2",
+      "128x256x32_w8_s4",
+      "64x128x64_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.000022911764418,
+     "pred_geomean_ratio": 1.000388017267153,
+     "pred_worst_ratio": 1.0099671417104092,
+     "worst_shape": "('qkv', 32)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.6731921978473662,
+      "high_s": 5.663272261619568
+     },
+     "measured_check": {
+      "n": 12,
+      "geomean": 1.0763646732211138,
+      "worst": 1.6321924079591899,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x64_w4_s2",
+      "128x128x64_w4_s3",
+      "16x32x128_w2_s4",
+      "64x64x64_w4_s2",
+      "128x256x32_w8_s4",
+      "64x128x64_w4_s2",
+      "32x32x64_w4_s3",
+      "64x256x32_w4_s2"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.2243973992824554,
+      "high_s": 1.887757420539856
+     },
+     "measured_check": {
+      "n": 14,
+      "geomean": 1.06510838076519,
+      "worst": 1.6321924079591899,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  },
+  "qwen2.5-7b fp8": {
+   "kernels": {
+    "Model+cap": {
+     "static": 28,
+     "reuse": 9
+    },
+    "Hybrid": {
+     "static": 92,
+     "reuse": 25
+    },
+    "Hybrid strict": {
+     "static": 96,
+     "reuse": 29
+    },
+    "Model top5 (k=5 distinct)": {
+     "static": 140,
+     "reuse": null
+    }
+   },
+   "k_restriction": {
+    "k=2": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0685408888037706,
+     "pred_geomean_ratio": 1.3485594506405416,
+     "pred_worst_ratio": 2.6558624237473314,
+     "worst_shape": "('down', 32)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 7,
+      "low_s": 1.7655201392650601,
+      "high_s": 13.56923496723175
+     },
+     "measured_check": {
+      "n": 9,
+      "geomean": 1.4123000924940556,
+      "worst": 1.7267874475197154,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=4": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "16x32x128_w2_s4",
+      "256x128x64_w8_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0096341118843344,
+     "pred_geomean_ratio": 1.0665024013815172,
+     "pred_worst_ratio": 2.1529410406833676,
+     "worst_shape": "('down', 128)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 5,
+      "low_s": 1.2610858137607572,
+      "high_s": 9.692310690879822
+     },
+     "measured_check": {
+      "n": 10,
+      "geomean": 0.9976898163017299,
+      "worst": 1.0053672763204904,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=6": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "16x32x128_w2_s4",
+      "256x128x64_w8_s4",
+      "64x64x128_w4_s3",
+      "64x128x128_w4_s4"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0001558453194668,
+     "pred_geomean_ratio": 1.0031097001764748,
+     "pred_worst_ratio": 1.0898547807832721,
+     "worst_shape": "('qkv', 32)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 3,
+      "low_s": 0.7566514882564543,
+      "high_s": 5.815386414527893
+     },
+     "measured_check": {
+      "n": 13,
+      "geomean": 1.026190802616236,
+      "worst": 1.2117331592191818,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    },
+    "k=8": {
+     "configs": [
+      "16x256x128_w4_s3",
+      "128x128x128_w4_s3",
+      "16x32x128_w2_s4",
+      "256x128x64_w8_s4",
+      "64x64x128_w4_s3",
+      "64x128x128_w4_s4",
+      "32x64x128_w4_s4",
+      "128x128x64_w4_s3"
+     ],
+     "shapes_covered": 28,
+     "n_shapes": 28,
+     "pred_total_ratio": 1.0,
+     "pred_geomean_ratio": 1.0,
+     "pred_worst_ratio": 1.0,
+     "worst_shape": "('qkv', 1)",
+     "compile_s_saved_vs_Model+cap_reuse": {
+      "kernels_saved": 1,
+      "low_s": 0.25221716275215145,
+      "high_s": 1.9384621381759644
+     },
+     "measured_check": {
+      "n": 14,
+      "geomean": 1.0239059253093388,
+      "worst": 1.2117331592191818,
+      "note": "pool (harness) times at M<=128 only"
+     }
+    }
+   }
+  }
+ }
+}
