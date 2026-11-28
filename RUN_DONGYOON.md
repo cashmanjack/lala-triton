@@ -4,7 +4,7 @@ Run the commands in order, from the repo root. Each long job runs under `nohup` 
 
 ## 0. Both GPUs: update and record the environment (2 min)
 ```bash
-git fetch && git checkout r7 && git pull
+git checkout main && git pull
 pip install -e . --no-deps
 python3 -m pytest -p no:anyio tests -q                         # expect 193 passed, no GPU needed
 G=H100      # on the L40S machine: G=L40S
