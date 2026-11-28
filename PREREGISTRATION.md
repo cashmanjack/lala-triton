@@ -407,3 +407,35 @@ seq/strided timing knee), and `l2_eff_source` says which; no default for non-Ada
 `ours_auto` use Ada's t_iter, a known limitation), oracle pools.
 **Data labels.** Dongyoon's round-6 H100 oracle pools, when used, are diagnostic seen data: they may be used to diagnose and re-rank offline, never to fit or choose a rule's threshold
 after part B is written. Held-out status of every round-7 cell will be stated in REPORT_7 (L40S Gemma 2 9B / Mistral NeMo 12B / Phi-3 medium = the pre-registered held-out test).
+
+### Amendment 7 part B: 2026-11-28, written BEFORE reading any file in ~/dongyoon_r6 (rule 5h; handling of the clock finding)
+**What it may use.** Only facts known before this text: (1) on H100 the round-6 model was "confident and wrong" at bf16 M=128 and fp8 M>=512 (user's summary; I have not seen
+the data), and 5g did not benchmark there because no other tile was predicted within 3%; (2) REPORT_7 Step 5 (Ada, seen data): eff is measured on 8192^3 at the power cap
+(median SM clock 1020 MHz on Ada), so a kernel that leaves SMs idle runs at a higher clock than eff assumes. A 128x256x128 fp8 tile with 80 tiles on 142 SMs ran at 1635 MHz and was
+over-predicted 1.54x, which flipped the ranking at M=512. So the model's error is one-sided (too slow) and largest for tiles that under-fill the GPU.
+**Rule 5h (`ours_auto_h`; `select.auto_pick_h`; frozen).** Same base as 5g: 5d cap + 5e floor, distinct tiles at their best G, ranked by prediction t_i (t_1 = model's best).
+- Active fraction a_i = min(1, ceil(M/BM)*ceil(N/BN) / n_SM) (active SMs, not occupancy slots).
+- Clock headroom H = (median SM clock over the profile's small-M latency-calibration timings) / (median SM clock over its 8192^3 eff-calibration timings), stored in the profile at build
+  time from calibration data only, clamped to [1, 3]. RTX 6000 Ada: 2610/1020 = 2.56. A profile without clock data gets H = 1 (5h then equals 5g) and this is reported.
+- Optimistic time of tile i: t_i / rho_i, rho_i = 1 + (H - 1) * (1 - a_i) (no correction for a tile that fills every SM; linear in idle SMs. On the Step 5 tile this gives 1.69 vs the observed 1.54).
+- Unsure group = {tile 1} plus every other distinct tile with t_i / rho_i <= (1 + eps) * t_1, eps = 0.03 (the 5g eps, unchanged). This contains 5g's group (rho_i >= 1).
+- If the group has one tile: top-1, no benchmarking. Otherwise up to 5 distinct tiles, chosen exactly as in 5g (first = model best, then greedy max-min diversity over
+  (BM,BN,BK,warps,stages)), with the group ordered by optimistic time t_i / rho_i, so diversity ties go to the better optimistic time.
+- **New knobs: none tuned.** H is measured per GPU; the linear form and eps are fixed here. The predicted time used for ranking is unchanged (the clock band is used ONLY to decide whether to benchmark).
+**Pass criteria (5h becomes the recommended "Hybrid" default only if ALL hold; otherwise 5g stays the recommendation and the failure is reported):**
+1. Ada regression run (Llama 3 8B + Qwen 2.5 7B, both seen; ours_auto vs ours_auto_h vs ind_auto vs ind_triton interleaved, sustained protocol, 3 reps): per dtype, 5h geomean vs ind_auto
+   <= 5g's + 0.01, and no shape where 5h > 1.05 x 5g with a different pick. Tuning (vi): geomean first-call time of 5h <= 0.75 x ind_auto's.
+2. Cost on GPUs where 5g already works (offline, all existing Ada and L40S shape sets): estimated tuning time of 5h (compile + benchmark per candidate, constants from results/tuning_time.csv)
+   <= 1.5 x 5g's, geomean per dtype.
+3. L40S held-out run (Gemma 2 9B, Mistral NeMo 12B, Phi-3 medium; Dongyoon): R5-V (i)-(iii) for ours_auto_h vs ind_auto for both dtypes, (i)-(ii) also reported vs ind_triton.
+4. H100 (Dongyoon's rerun, Llama 3 8B + Qwen 2.5 7B, seen shapes on new hardware): (i)-(ii) vs ind_triton for both dtypes, and (iii). vs ind_auto is reported, not required
+   (cuBLAS vs Triton is a kernel-family gap that selection cannot close).
+**Diagnostics, not pass/fail:** offline on Dongyoon's round-6 H100 data (labelled diagnostic, seen): trigger fraction overall and on the failing shapes (ours1 > 1.5 x ind_auto), and, for
+M <= 128 where his oracle pool covers the candidates, the best measured time among 5h's candidates vs ours1 and vs the pool best.
+**The clock finding (Step 5): explicitly OUT OF SCOPE as a ranking correction this round.** A correction to predicted times would need a clock/power model fitted on calibration
+shapes under the sustained protocol (NVML is down) and a fresh held-out set before Dec 3. 5h uses the clock headroom only as an uncertainty band for the benchmark trigger.
+**5e constant.** `params_5e.json` (Ada fit) stays as is for ours_auto and ours_auto_h on every GPU in this round. A per-GPU refit is offered in the run kit only if it costs < 20 min per GPU; if
+Dongyoon runs it, it is reported as a separate arm, not substituted.
+**Retired:** method `ours5` (top-5 = the same tile at 5 G values) is retired: 5c showed it benchmarks variants of one tile and changes nothing (REPORT_5 F6). `ours5d` (5 distinct tiles) replaces it.
+**Display names** (reports only; CSV keys unchanged): ours1 = Model, ours1pc = Model+cap, ours5d = Model top5, ours_auto = Hybrid, ours_auto_h = Hybrid strict, ind_auto = Inductor autotune,
+ind_triton = Inductor autotune (Triton), cublas = cuBLAS, tritonblas = tritonBLAS-style.
