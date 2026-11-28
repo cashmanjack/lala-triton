@@ -59,9 +59,38 @@ def auto_pick(ranked, eps, kmax=AUTO_KMAX):
         pick.append(rest.pop(best))
     return grp, pick
 
-def select_auto_scored(M, N, K, dtype, layout, profile, eps=None, Gs=GS, **kw):
+AUTO_STRICT = os.environ.get('LALA_TRITON_AUTO_STRICT', '0') == '1'   # Amendment 7 part B (5h); default OFF
+
+def headroom(prof):
+    return float(prof.get('clock', {}).get('H', 1.0))
+
+def auto_pick_h(ranked, eps, M, N, prof, kmax=AUTO_KMAX):
+    """Amendment 7 part B (5h). Like 5g, but tile i joins the unsure group if t_i / rho_i <= (1+eps) * t_1, rho_i = 1 + (H-1)*(1-a_i),
+    a_i = min(1, tiles_i / n_SM), H = profile clock headroom. Group ordered by optimistic time (model best first); 5g's diversity choice."""
+    H = headroom(prof); n_sm = prof['n_sm']
+    seen, tiles = set(), []
+    for t, c in ranked:
+        key = (c['BM'], c['BN'], c['BK'], c['num_warps'], c['num_stages'])
+        if key in seen: continue
+        seen.add(key); tiles.append((t, c))
+    def rho(c):
+        a = min(1.0, -(-M // c['BM']) * -(-N // c['BN']) / n_sm); return 1 + (H - 1) * (1 - a)
+    t1 = tiles[0][0]
+    rest = sorted([(t / rho(c), i, t, c) for i, (t, c) in enumerate(tiles[1:], 1) if t / rho(c) <= (1 + eps) * t1])
+    grp = [tiles[0]] + [(t, c) for _, _, t, c in rest]
+    if len(grp) <= 1: return grp, [tiles[0]]
+    pick = [grp[0]]; rest = grp[1:]
+    f = lambda c: (c['BM'], c['BN'], c['BK'], c['num_warps'], c['num_stages'])
+    while rest and len(pick) < kmax:
+        best = max(range(len(rest)), key=lambda i: (min(sum(a != b for a, b in zip(f(rest[i][1]), f(p_[1]))) for p_ in pick), -i))
+        pick.append(rest.pop(best))
+    return grp, pick
+
+def select_auto_scored(M, N, K, dtype, layout, profile, eps=None, Gs=GS, strict=None, **kw):
     eps = AUTO_EPS if eps is None else eps
-    grp, pick = auto_pick(select_scored(M, N, K, dtype, layout, profile, k=None, Gs=Gs, **kw), eps)
+    prof = load_profile(profile) if isinstance(profile, str) else profile
+    ranked = select_scored(M, N, K, dtype, layout, prof, k=None, Gs=Gs, **kw)
+    grp, pick = auto_pick_h(ranked, eps, M, N, prof) if (AUTO_STRICT if strict is None else strict) else auto_pick(ranked, eps)
     AUTO_STATS.append((M, N, K, dtype, len(grp), len(pick))); return pick
 
 def select(M, N, K, dtype, layout, profile, k=1, Gs=GS):

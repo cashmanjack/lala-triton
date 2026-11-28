@@ -89,3 +89,22 @@ def test_hopper_tiles_gated():
     assert {'128x256x64_w8_s3', '128x256x64_w8_s4', '256x128x64_w8_s3'} <= keys
     keys = {space.key(t) for t in space.candidate_tiles('fp8', cc=(9, 0))}
     assert {'128x256x128_w8_s3', '128x256x128_w8_s4', '256x128x128_w8_s3'} <= keys
+
+def test_5h_reduces_to_5g_and_contains_its_group():
+    """Amendment 7 part B: with H = 1 the 5h rule equals 5g; with H > 1 its unsure group contains 5g's; full-GPU tiles get no band."""
+    from lala_triton.profile import load
+    from lala_triton import select as S
+    p = os.path.join(os.path.dirname(__file__), '..', 'profiles', 'rtx6000ada.json')
+    if not os.path.exists(p): return
+    prof = load(p); flat = Profile(dict(prof, clock=dict(H=1.0)))
+    key = lambda c: (c['BM'], c['BN'], c['BK'], c['num_warps'], c['num_stages'])
+    for dt in ('bf16', 'fp8'):
+        for M, N, K in [(1, 4096, 4096), (32, 28672, 4096), (128, 6144, 4096), (512, 5120, 14336), (8192, 8192, 8192)]:
+            r = S.select_scored(M, N, K, dt, 'ABT', prof, k=None, padcap=True)
+            g5, p5 = S.auto_pick(r, 0.03)
+            gh1, ph1 = S.auto_pick_h(r, 0.03, M, N, flat)
+            assert [key(c) for _, c in p5] == [key(c) for _, c in ph1] and len(g5) == len(gh1)
+            gh, ph = S.auto_pick_h(r, 0.03, M, N, prof)
+            assert {key(c) for _, c in g5} <= {key(c) for _, c in gh} and key(ph[0][1]) == key(p5[0][1]) and len(ph) <= 5
+    big = S.select_scored(8192, 8192, 8192, 'bf16', 'ABT', prof, k=None)
+    assert len(S.auto_pick_h(big, 0.03, 8192, 8192, prof)[0]) == len(S.auto_pick(big, 0.03)[0])     # every tile fills the GPU: rho = 1

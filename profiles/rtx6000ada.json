@@ -2,7 +2,11 @@
  "name": "rtx6000ada",
  "gpu": "NVIDIA RTX 6000 Ada Generation",
  "n_sm": 142,
- "l2_eff": 106954752.0,
+ "cc": [
+  8,
+  9
+ ],
+ "l2_eff": 106954752,
  "l2_eff_source": "round1 REPORT.md (no misses to 88 MiB, knee ~102 MiB); NOT re-measured",
  "hbm_bw": 797642640865.8693,
  "l2_bw": 3999351397572.065,
@@ -14,6 +18,15 @@
   "bf16": 364.2,
   "fp8": 728.5
  },
+ "peak_source": "NVIDIA RTX 6000 Ada Generation datasheet: BF16 (FP32 accumulate) 364.2 dense / 728.5 sparse; FP8 728.5 dense / 1457 sparse",
+ "sm_limits": {
+  "smem_sm": 102400,
+  "smem_block": 101376,
+  "regs": 65536,
+  "max_warps": 48,
+  "max_cta": 24
+ },
+ "sm_limits_source": "profile.SM_LIMITS for compute capability (8, 9) (cc inferred from GPU name)",
  "eff": {
   "bf16|AB": {
    "256x128x64_w8_s3": 0.4681577991679463,
@@ -6516,11 +6529,22 @@
    }
   }
  },
+ "eff_max": {
+  "bf16|AB": 0.4681577991679463,
+  "bf16|ABT": 0.3995082240091532,
+  "fp8|ABT": 0.3919634331326383
+ },
  "lat": {
   "bf16": 2.9552092352028875e-06,
   "fp8": 2.4118646996409995e-06
  },
- "notes": "lala_triton REIMPLEMENTATION; eff calibrated sustained on 8192^3, G=8; see PREREGISTRATION Amendment 5/5a.",
+ "notes": "lala_triton REIMPLEMENTATION; eff calibrated sustained on 8192^3, G=8, recomputed at build from raw ms with peak_tflops; see PREREGISTRATION Amendments 5/5a/7.",
+ "clock": {
+  "eff_median_mhz": 1020.0,
+  "smallM_median_mhz": 2610.0,
+  "H_raw": 2.5588235294117645,
+  "H": 2.5588235294117645
+ },
  "lat_fit": {
   "bf16": {
    "rms_log_err": 0.4546805268210112,

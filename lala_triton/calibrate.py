@@ -173,6 +173,12 @@ def build(args, name):
                    timing_knee_MiB=micro['timing_knee_MiB'], peak_tflops=peak, peak_source=peak_src, sm_limits=lim, sm_limits_source=lim_src,
                    eff=eff, meta=meta, eff_max=mx, lat={'bf16': 5e-7, 'fp8': 5e-7},
                    notes='lala_triton REIMPLEMENTATION; eff calibrated sustained on 8192^3, G=8, recomputed at build from raw ms with peak_tflops; see PREREGISTRATION Amendments 5/5a/7.')
+    # Amendment 7 part B (5h): clock headroom H = median SM clock on small-M latency calibration / median on 8192^3 eff calibration, clamped to [1, 3]
+    ce = [float(r['sm_clk']) for r in sum([rows(f'{R}/calib_{name}_eff_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], []) if r.get('ok') == '1' and r.get('sm_clk')]
+    cl = [float(r['sm_clk']) for r in sum([rows(f'{R}/calib_{name}_lat_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], []) if r.get('sm_clk')]
+    if ce and cl:
+        h = float(np.median(cl) / np.median(ce)); prof['clock'] = dict(eff_median_mhz=float(np.median(ce)), smallM_median_mhz=float(np.median(cl)), H_raw=h, H=min(3.0, max(1.0, h)))
+    else: prof['clock'] = dict(H=1.0, note='no clock data in raw calibration files: 5h equals 5g on this profile')
     if any(v > 1.0 for v in mx.values()): log(f'WARNING: eff > 1 in {mx}: the peak in use ({peak}) is below what was measured; check --peak-*')
     # fit lat per dtype on calibration small-M shapes only
     lat_rows = sum([rows(f'{R}/calib_{name}_lat_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], [])

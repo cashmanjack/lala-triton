@@ -14,13 +14,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from lala_triton.config import ROOT, TRITON_CACHE
 
 M_GRID = [1, 8, 32, 128, 512, 2048, 8192]
-METHODS = ['ours1', 'ours1pc', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours5d', 'ours1tb', 'ours1naive', 'ours5', 'ind_auto', 'ind_triton', 'ind_default', 'cublas', 'nvmm', 'tritonblas', 'oracle']
-OURS_PICK = ('ours1', 'ours1pc', 'ours1tb', 'ours1naive', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours5d')
+METHODS = ['ours1', 'ours1pc', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours_auto_h', 'ours5d', 'ours1tb', 'ours1naive', 'ours5', 'ind_auto', 'ind_triton', 'ind_default', 'cublas', 'nvmm', 'tritonblas', 'oracle']
+OURS_PICK = ('ours1', 'ours1pc', 'ours1tb', 'ours1naive', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours_auto_h', 'ours5d')
 IND = ('ind_auto', 'ind_triton')
 ROW_COLS = ['model', 'gemm', 'dtype', 'M', 'N', 'K', 'method', 'rep', 'ms', 'sm_clk', 'power', 'temp0', 'energy_J', 'energy_W', 'pred_ms', 'pick', 'auto', 'setup_s',
             'first_call_s', 'backend', 'win', 'ts']
 ORACLE_SUBSET_M = (8, 128, 2048)
-R6_FLAGS = {'ours1e': dict(e=True, f=False, auto=False), 'ours1f': dict(e=False, f=True, auto=False), 'ours1ef': dict(e=True, f=True, auto=False), 'ours_auto': dict(e=True, f=False, auto=True)}
+R6_FLAGS = {'ours1e': dict(e=True, f=False, auto=False), 'ours1f': dict(e=False, f=True, auto=False), 'ours1ef': dict(e=True, f=True, auto=False), 'ours_auto': dict(e=True, f=False, auto=True),
+            'ours_auto_h': dict(e=True, f=False, auto=True, strict=True)}     # Amendment 7 part B (5h)
 AUTO_EPS = 0.03     # Amendment 5g (pre-registered)
 SMALL_M_ONLY = ('ours1e', 'ours1f', 'ours1ef')   # 5e/5f act only at M<=64; at larger M their picks equal ours1pc by construction (verified offline, eval/offline_r6_picks.py)
 
@@ -128,7 +129,7 @@ class Bench:
             fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'TRITON', 1)
         elif method in R6_FLAGS:       # Round 6: 5d cap always on; 5e floor / 5f table / 5g auto-benchmark (flags restored right after compile)
             from lala_triton import select as S
-            f = R6_FLAGS[method]; M3_.PAD = True; M3_.DEC5E = f['e']; M3_.DEC5F = f['f']; S.AUTO_EPS = AUTO_EPS if f['auto'] else None
+            f = R6_FLAGS[method]; M3_.PAD = True; M3_.DEC5E = f['e']; M3_.DEC5F = f['f']; S.AUTO_EPS = AUTO_EPS if f['auto'] else None; S.AUTO_STRICT = f.get('strict', False)
             fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'TRITON', 5 if f['auto'] else 1)
         elif method == 'ours1naive':   # ablation: naive traffic model (flag restored right after compile)
             M3_.TRAFFIC = 'naive'
@@ -153,11 +154,11 @@ class Bench:
             if method == 'ours1pc': M3_.PAD = False
             if method in R6_FLAGS:
                 from lala_triton import select as S
-                M3_.PAD = False; M3_.DEC5E = False; M3_.DEC5F = False; S.AUTO_EPS = None
+                M3_.PAD = False; M3_.DEC5E = False; M3_.DEC5F = False; S.AUTO_EPS = None; S.AUTO_STRICT = False
             if method == 'ours5d':
                 from lala_triton import select as S; S.DISTINCT = False
         info['first_call_s'] = time.time() - t0
-        if method == 'ours_auto':
+        if method in ('ours_auto', 'ours_auto_h'):
             from lala_triton import select as S
             if S.AUTO_STATS: info['auto'] = json.dumps(S.AUTO_STATS[-1]); S.AUTO_STATS.clear()
         info['autotune'] = ' | '.join(self.autolog)[:2000]
