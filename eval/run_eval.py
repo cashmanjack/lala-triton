@@ -1,14 +1,24 @@
 """Evaluation harness.  python eval/run_eval.py --profile profiles/rtx6000ada.json --models llama3-8b,llama3-70b --dtypes bf16,fp8 --out results/ [--gpu 0] [--shard 0/1]
 Per (model, gemm, dtype, M): sustained-protocol kernel runtime (DRAM-cold rotating buffers, CUDA-graph replay, NVML clocks) of
-  ours1 / ours5 (real Inductor patched with lala_triton, TRITON backend only), ind_auto (stock max-autotune ATEN+TRITON), ind_default (no autotune),
+  ours1 / ours5 (real Inductor patched with lala_triton, TRITON backend only), ind_auto (stock max-autotune ATEN+TRITON), ind_triton (stock max-autotune,
+  TRITON backend only: the same search restricted to the kernel family ours uses; round 7), ind_default (no autotune),
   cublas (torch.mm / _scaled_mm, bf16 reduced-precision reduction off), nvmm (if installed), tritonblas (lala_triton.baselines, if present), oracle (subset).
-Rows are appended to results/runtime.csv (resumable; 3 interleaved reps per shape, rep order randomized).  Tuning cost: --tuning-time (fresh-process first calls)."""
+Rows are appended to results/runtime.csv (resumable; 3 interleaved reps per shape, rep order randomized).  Tuning cost: --tuning-time (fresh-process first calls).
+Column `backend` (round 7): which kind of kernel Inductor's autotuner kept, read from its own timing table (AlgorithmSelectorCache.log_results):
+  'ATEN' (an extern kernel, i.e. cuBLAS), 'TRITON' (a template; the tile goes to `pick`), or 'none' (Inductor did not autotune this GEMM, e.g. it
+  lowered it without the mm template, so the row carries no selection signal). Our methods report the same field from the same hook.
+--tma (round 7, opt-in): torch._inductor.config.triton.enable_persistent_tma_matmul=True for every Inductor compile. In torch 2.6 this only affects
+  fp8 (_scaled_mm) on SM >= 90, and it REPLACES the normal scaled-mm template; ours then runs its pick on the TMA template (inductor.enable(tma=True))."""
 import argparse, csv, json, os, random, sys, time, logging, re, math, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from lala_triton.config import ROOT, TRITON_CACHE
 
 M_GRID = [1, 8, 32, 128, 512, 2048, 8192]
-METHODS = ['ours1', 'ours1pc', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours5d', 'ours1tb', 'ours1naive', 'ours5', 'ind_auto', 'ind_default', 'cublas', 'nvmm', 'tritonblas', 'oracle']
+METHODS = ['ours1', 'ours1pc', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours5d', 'ours1tb', 'ours1naive', 'ours5', 'ind_auto', 'ind_triton', 'ind_default', 'cublas', 'nvmm', 'tritonblas', 'oracle']
+OURS_PICK = ('ours1', 'ours1pc', 'ours1tb', 'ours1naive', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'ours5d')
+IND = ('ind_auto', 'ind_triton')
+ROW_COLS = ['model', 'gemm', 'dtype', 'M', 'N', 'K', 'method', 'rep', 'ms', 'sm_clk', 'power', 'temp0', 'energy_J', 'energy_W', 'pred_ms', 'pick', 'auto', 'setup_s',
+            'first_call_s', 'backend', 'win', 'ts']
 ORACLE_SUBSET_M = (8, 128, 2048)
 R6_FLAGS = {'ours1e': dict(e=True, f=False, auto=False), 'ours1f': dict(e=False, f=True, auto=False), 'ours1ef': dict(e=True, f=True, auto=False), 'ours_auto': dict(e=True, f=False, auto=True)}
 AUTO_EPS = 0.03     # Amendment 5g (pre-registered)
@@ -23,6 +33,8 @@ def parse():
     ap.add_argument('--gemms', default=''); ap.add_argument('--tag', default='runtime')
     ap.add_argument('--oracle-ms', default=','.join(map(str, ORACLE_SUBSET_M)))
     ap.add_argument('--tp', type=int, default=1); ap.add_argument('--shapes', default=''); ap.add_argument('--first-call'); ap.add_argument('--tuning-time', action='store_true')
+    ap.add_argument('--tma', action='store_true', help='round 7, opt-in: Inductor persistent TMA matmul template (torch 2.6: fp8 only, SM >= 90). Use a separate --tag.')
+    ap.add_argument('--dry-run', action='store_true', help='print the job list (shapes x methods) and exit; no GPU work')
     return ap.parse_args()
 
 def setup_env(gpu, tag=''):
@@ -31,18 +43,50 @@ def setup_env(gpu, tag=''):
     os.environ.setdefault('TORCHINDUCTOR_CACHE_DIR', f'{ROOT}/.inductor_cache{tag}')
 
 # ------------------------------------------------------------------ launchers
+def winner_of(timings):
+    """Round 7. From Inductor's autotune timing table {ChoiceCaller: ms}: the kept choice, its backend ('ATEN' = extern kernel, e.g. cuBLAS;
+    'TRITON' = template) and tile, plus the best time per backend as Inductor measured it (burst timing, not our sustained protocol)."""
+    from torch._inductor.select_algorithm import ExternKernelCaller
+    ok = {c: t for c, t in timings.items() if t is not None and t == t and t != float('inf')}
+    best = min(ok, key=ok.__getitem__)
+    ext = [t for c, t in ok.items() if isinstance(c, ExternKernelCaller)]; tri = [t for c, t in ok.items() if not isinstance(c, ExternKernelCaller)]
+    out = dict(n_choices=len(timings), best_aten_ms=min(ext) if ext else None, best_triton_ms=min(tri) if tri else None, win_ms=ok[best])
+    if isinstance(best, ExternKernelCaller):
+        out.update(backend='ATEN', kernel=best.choice.name); return out
+    info = best.info_dict(); bm, bk, bn = eval(info['tile_shape'])
+    desc = getattr(best, 'description', '') or ''
+    g = re.search(r'GROUP_M=(\d+)', desc)
+    out.update(backend='TRITON', BLOCK_M=bm, BLOCK_N=bn, BLOCK_K=bk, num_warps=int(info['num_warps']), num_stages=int(info['num_stages']),
+               template=('tma' if 'TMA_SIZE' in desc or 'NUM_SMS' in desc else 'mm'))
+    if g: out['GROUP_M'] = int(g.group(1))
+    return out
+
 class Bench:
-    def __init__(self, prof_path, gpu, layout='ABT'):
+    _WIN = []          # filled by the wrapped AlgorithmSelectorCache.log_results (one entry per autotuned GEMM)
+
+    def __init__(self, prof_path, gpu, layout='ABT', tma=False):
         import torch
         from lala_triton.profile import load
         self.torch, self.gpu, self.layout = torch, gpu, layout
-        self.prof_path = prof_path; self.prof = load(prof_path)
+        self.prof_path = prof_path; self.prof = load(prof_path); self.tma = tma
         self.ONE = torch.tensor(1.0, device='cuda')
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
         self.autolog = []; h = logging.Handler(); h.emit = lambda r: self.autolog.append(r.getMessage())
         for n in ('torch._inductor.select_algorithm', 'torch._inductor.select_algorithm.autotuning'): 
             lg = logging.getLogger(n); lg.addHandler(h); lg.setLevel(logging.DEBUG)
+        # round 7: record which choice Inductor's autotuner kept (ATen extern kernel vs Triton template) from its own timing table
+        from torch._inductor import select_algorithm as SA
+        self.winners = []
+        if not getattr(SA.AlgorithmSelectorCache.log_results, '_lala_wrapped', False):
+            orig = SA.AlgorithmSelectorCache.log_results
+            def log_results(name, input_nodes, timings, *a, **kw):
+                try: Bench._WIN.append(winner_of(timings))
+                except Exception as e: Bench._WIN.append(dict(backend='unknown', err=repr(e)[:100]))
+                return orig(name, input_nodes, timings, *a, **kw)
+            log_results._lala_wrapped = True
+            SA.AlgorithmSelectorCache.log_results = staticmethod(log_results)
+        self.winners = Bench._WIN
 
     def base(self, dtype):
         t, one = self.torch, self.ONE
@@ -56,7 +100,11 @@ class Bench:
         torch._dynamo.reset()
         ic.max_autotune_gemm_backends = backends
         ic.fx_graph_cache = False
-        if enable_k: inductor.enable(self.prof, k=enable_k, bf16_layout=self.layout)
+        ic.triton.enable_persistent_tma_matmul = bool(self.tma)
+        # round 7: no reuse of autotune timings across methods/processes (Inductor's on-disk local autotune cache would let ind_triton reuse
+        # ind_auto's Triton timings, making its first-call time meaningless and coupling the two baselines' picks)
+        ic.autotune_local_cache = False
+        if enable_k: inductor.enable(self.prof, k=enable_k, bf16_layout=self.layout, tma=self.tma)
         try: fn = torch.compile(self.base(dtype), mode=mode)
         finally: pass
         return fn, inductor
@@ -91,9 +139,10 @@ class Bench:
             fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'TRITON', 5)
         elif method in ('ours1', 'ours5'): fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'TRITON', 1 if method == 'ours1' else 5)
         elif method == 'ind_auto': fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'ATEN,TRITON')
+        elif method == 'ind_triton': fn, ind = self.compiled(dtype, 'max-autotune-no-cudagraphs', 'TRITON')   # round 7: same search, Triton family only
         elif method == 'ind_default': fn, ind = self.compiled(dtype, 'default', 'ATEN')
         else: raise ValueError(method)
-        self.autolog.clear(); t0 = time.time()
+        self.autolog.clear(); self.winners.clear(); ind.STATE['log'].clear(); t0 = time.time()   # round 7: clear our hook log too (a stale entry was reported as the pick when Inductor skipped the template, e.g. bf16 M=1)
         try:
             a, b, _ = sets[0]; fn(a, b); torch.cuda.synchronize()
         finally:
@@ -112,8 +161,12 @@ class Bench:
             from lala_triton import select as S
             if S.AUTO_STATS: info['auto'] = json.dumps(S.AUTO_STATS[-1]); S.AUTO_STATS.clear()
         info['autotune'] = ' | '.join(self.autolog)[:2000]
-        m = re.search(r'BLOCK_M=(\d+).*?BLOCK_N=(\d+).*?BLOCK_K=(\d+)', ' '.join(l for l in self.autolog if 'BLOCK_M' in l))
-        if method in ('ours1', 'ours1pc', 'ours1tb', 'ours1naive', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto') and ind.STATE['log']: info['pick'] = json.dumps(ind.STATE['log'][-1][4])
+        # backend kept by Inductor: from the autotune hook if it ran; 'none' = no autotuning happened (no template / single choice)
+        w = self.winners[-1] if self.winners else None
+        info['backend'] = w['backend'] if w else ('TRITON' if (method in OURS_PICK and ind.STATE['log']) else 'none')
+        if method in IND and w and w['backend'] == 'TRITON': info['pick'] = json.dumps({k: w[k] for k in ('BLOCK_M', 'BLOCK_N', 'BLOCK_K', 'GROUP_M', 'num_warps', 'num_stages') if k in w})
+        if w: info['win'] = json.dumps(w)      # for ours with k > 1 this is the benchmarked winner (pick = the model's top-1)
+        if method in OURS_PICK and ind.STATE['log']: info['pick'] = json.dumps(ind.STATE['log'][-1][4])
         return [lambda a=a, b=b, fn=fn: fn(a, b) for a, b, c in sets], info
 
 POOL_LOG = {'path': None, 'ctx': None}
@@ -168,6 +221,15 @@ def main():
     a = parse(); a.shard = tuple(map(int, a.shard.split('/'))); win = tuple(map(float, a.window.split(',')))
     setup_env(a.gpu)
     if a.first_call: return first_call(a)
+    methods = a.methods.split(',')
+    bad = [m for m in methods if m not in METHODS]
+    if bad: raise SystemExit(f'unknown method(s) {bad}; known: {METHODS}')
+    path = f'{a.out}/{a.tag}.csv'
+    if a.dry_run:
+        from lala_triton.models import gemm_shapes as _gs
+        jobs = [(m, g, N, K, dt, M) for m in a.models.split(',') for g, (N, K) in _gs(m, a.tp).items() for dt in a.dtypes.split(',') for M in map(int, a.ms.split(','))][a.shard[0]::a.shard[1]]
+        om = set(map(int, a.oracle_ms.split(',')))
+        print(f'dry run: {len(jobs)} shapes in this shard; methods {methods}; oracle at M in {sorted(om)} ({sum(j[5] in om for j in jobs)} shapes); out {path}; tma={a.tma}'); return
     import torch, numpy as np
     from lala_triton.models import gemm_shapes
     from lala_triton._sustained import make_graph, measure
@@ -176,8 +238,10 @@ def main():
     os.makedirs(a.out, exist_ok=True); path = f'{a.out}/{a.tag}.csv'
     done = set()
     if os.path.exists(path): done = {(r['model'], r['gemm'], r['dtype'], r['M'], r['method'], r['rep']) for r in csv.DictReader(open(path))}
-    B = Bench(a.profile, a.gpu)
-    methods = a.methods.split(','); ms = list(map(int, a.ms.split(','))); oracle_ms = set(map(int, a.oracle_ms.split(',')))
+    if os.path.exists(path):      # append-only CSVs: refuse to append rows whose columns differ from the file's header (round 7 added columns)
+        hdr = next(csv.reader(open(path)), [])
+        if hdr and hdr != ROW_COLS: raise SystemExit(f'{path} has a different header (older harness?). Use a new --tag.')
+    B = Bench(a.profile, a.gpu, tma=a.tma); ms = list(map(int, a.ms.split(','))); oracle_ms = set(map(int, a.oracle_ms.split(',')))
     avail = set(methods)
     if 'nvmm' in avail:
         try: import nMatmulHeuristics_probe  # noqa  (placeholder: nvMatmulHeuristics wrapper not available in this environment)
@@ -216,7 +280,7 @@ def main():
                 except Exception as e:
                     print('MEASURE FAIL', me, repr(e)[:200], flush=True); continue
                 pred = ''
-                if me in ('ours1', 'ours1pc', 'ours1tb', 'ours1naive', 'ours1e', 'ours1f', 'ours1ef', 'ours_auto', 'oracle', 'tritonblas'):
+                if me in OURS_PICK + ('oracle', 'tritonblas') or (me in IND and infos[me].get('backend') == 'TRITON'):
                     try:
                         c = json.loads(infos[me].get('pick') or infos[me].get('cfg'))
                         c = dict(BM=c.get('BM', c.get('BLOCK_M')), BN=c.get('BN', c.get('BLOCK_N')), BK=c.get('BK', c.get('BLOCK_K')), G=c.get('G', c.get('GROUP_M', 8)),
@@ -225,7 +289,8 @@ def main():
                     except Exception: pred = ''
                 row = dict(model=model, gemm=g, dtype=dt, M=M, N=N, K=K, method=me, rep=r, ms=res['ms_per_gemm'], sm_clk=res['sm_clk_med'], power=res['power_mean'],
                            temp0=res['temp0'], energy_J=res['energy_J_per_gemm'], energy_W=res['energy_power_W'], pred_ms=pred, pick=infos[me].get('pick') or infos[me].get('cfg') or '', auto=infos[me].get('auto', ''), setup_s=infos[me].get('setup_s', ''),
-                           first_call_s=infos[me].get('first_call_s', ''), ts=time.strftime('%F %T'))
+                           first_call_s=infos[me].get('first_call_s', ''), backend=infos[me].get('backend', ''), win=infos[me].get('win', ''), ts=time.strftime('%F %T'))
+                assert list(row) == ROW_COLS
                 new = not os.path.exists(path)
                 with open(path, 'a', newline='') as f:
                     w = csv.DictWriter(f, fieldnames=list(row)); 
