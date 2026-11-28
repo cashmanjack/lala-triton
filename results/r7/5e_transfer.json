@@ -1,0 +1,62 @@
+{
+ "Ada (5e fitted here; r6 fresh = held-out then)": {
+  "bf16": {
+   "n": 16,
+   "top1_regret_geomean_current": 1.011,
+   "top1_regret_geomean_5e": 1.018,
+   "worst_current": 1.06,
+   "worst_5e": 1.08,
+   "tau_current": 0.722,
+   "tau_5e": 0.695
+  },
+  "fp8": {
+   "n": 24,
+   "top1_regret_geomean_current": 1.079,
+   "top1_regret_geomean_5e": 1.033,
+   "worst_current": 1.31,
+   "worst_5e": 1.31,
+   "tau_current": 0.751,
+   "tau_5e": 0.75
+  }
+ },
+ "L40S": {
+  "bf16": {
+   "n": 24,
+   "top1_regret_geomean_current": 1.066,
+   "top1_regret_geomean_5e": 1.063,
+   "worst_current": 3.05,
+   "worst_5e": 3.15,
+   "tau_current": 0.703,
+   "tau_5e": 0.726
+  },
+  "fp8": {
+   "n": 34,
+   "top1_regret_geomean_current": 1.111,
+   "top1_regret_geomean_5e": 1.073,
+   "worst_current": 2.42,
+   "worst_5e": 2.42,
+   "tau_current": 0.678,
+   "tau_5e": 0.731
+  }
+ },
+ "H100": {
+  "bf16": {
+   "n": 16,
+   "top1_regret_geomean_current": 1.163,
+   "top1_regret_geomean_5e": 1.034,
+   "worst_current": 1.5,
+   "worst_5e": 1.06,
+   "tau_current": 0.756,
+   "tau_5e": 0.825
+  },
+  "fp8": {
+   "n": 24,
+   "top1_regret_geomean_current": 1.108,
+   "top1_regret_geomean_5e": 1.158,
+   "worst_current": 1.85,
+   "worst_5e": 2.81,
+   "tau_current": 0.717,
+   "tau_5e": 0.803
+  }
+ }
+}

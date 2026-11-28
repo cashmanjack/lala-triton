@@ -7,6 +7,12 @@ import json
 import numpy as np, pandas as pd
 
 BASELINES = ('ind_auto', 'ind_triton')
+# Display names for reports and slides (Amendment 7 part B). CSV method keys stay unchanged so old runs still resume.
+DISPLAY = {'ours1': 'Model', 'ours1pc': 'Model+cap', 'ours5d': 'Model top5', 'ours_auto': 'Hybrid', 'ours_auto_h': 'Hybrid strict',
+           'ind_auto': 'Inductor autotune', 'ind_triton': 'Inductor autotune (Triton)', 'cublas': 'cuBLAS', 'tritonblas': 'tritonBLAS-style',
+           'oracle': 'Oracle (restricted)', 'ours1e': 'Model+cap+5e', 'ours1f': 'Model+cap+table', 'ours1ef': 'Model+cap+5e+table', 'ours1tb': 'Model+tiebreak',
+           'ours5': 'Model top5 (retired)'}
+def name(m): return DISPLAY.get(m, m)
 ORDER = ('ind_auto', 'ind_triton', 'cublas', 'ours1', 'ours1pc', 'ours1e', 'ours1f', 'ours1ef', 'ours1tb', 'ours5d', 'ours_auto', 'ours_auto_h', 'tritonblas', 'oracle')
 KEYS = ['model', 'gemm', 'dtype', 'M']
 
@@ -73,10 +79,10 @@ def compact(v):
         L.append(f'## {dt}: {o["n_shapes"]} shapes, {o["n_no_template"]} with no Inductor autotuning (no selection signal)'
                  + (f'; ind_auto kept {o["ind_auto_backend_counts"]}' if 'ind_auto_backend_counts' in o else ''))
         bases = [b for b in BASELINES if f'vs_{b}' in o]
-        L.append('| method | ' + ' | '.join(f'vs {b} geomean / worst' for b in bases) + ' | M<=32 worst vs oracle |')
+        L.append('| method | ' + ' | '.join(f'vs {name(b)}: geomean / worst' for b in bases) + ' | M<=32 worst vs oracle |')
         L.append('|---|' + '---|' * (len(bases) + 1))
         ms = sorted({m for b in bases for m in o[f'vs_{b}']}, key=lambda m: ORDER.index(m) if m in ORDER else 99)
         for m in ms:
             cells = [(lambda e: f"{e['geomean']:.3f} / {e['worst']:.2f}" if e else '-')(o[f'vs_{b}'].get(m)) for b in bases]
-            orc = o.get('vs_oracle_M_le_32', {}).get(m); L.append(f'| {m} | ' + ' | '.join(cells) + f" | {orc['worst']:.2f} |" if orc else f'| {m} | ' + ' | '.join(cells) + ' | - |')
+            orc = o.get('vs_oracle_M_le_32', {}).get(m); L.append(f'| {name(m)} | ' + ' | '.join(cells) + (f" | {orc['worst']:.2f} |" if orc else ' | - |'))
     return '\n'.join(L)
