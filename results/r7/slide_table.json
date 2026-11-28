@@ -1,0 +1,176 @@
+{
+ "RTX 6000 Ada bf16": {
+  "status": "HELD-OUT (Mistral NeMo 12B + Phi-3 medium, round 6; rules registered before the run)",
+  "n_shapes": 56,
+  "ours1": {
+   "geomean": 0.9500870508295427,
+   "worst": 1.0567238400693466,
+   "n": 56,
+   "tuning_vs_stock": 0.058226138218042456
+  },
+  "ours1pc": {
+   "geomean": 0.9499482013774049,
+   "worst": 1.0562832182200002,
+   "n": 56,
+   "tuning_vs_stock": 0.01473044033038772
+  },
+  "ours5d": {
+   "geomean": 0.942074447850431,
+   "worst": 1.0594740410733277,
+   "n": 56,
+   "tuning_vs_stock": 0.260523342429898
+  },
+  "ours_auto": {
+   "geomean": 0.949557195393332,
+   "worst": 1.0645829138479412,
+   "n": 56,
+   "tuning_vs_stock": 0.04169882293935074
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ },
+ "RTX 6000 Ada fp8": {
+  "status": "HELD-OUT (Mistral NeMo 12B + Phi-3 medium, round 6; rules registered before the run)",
+  "n_shapes": 56,
+  "ours1": {
+   "geomean": 1.1162701640844161,
+   "worst": 1.7114566121462174,
+   "n": 56,
+   "tuning_vs_stock": 0.017083302008442797
+  },
+  "ours1pc": {
+   "geomean": 1.0804796634433174,
+   "worst": 1.5137301679972388,
+   "n": 56,
+   "tuning_vs_stock": 0.003098985490443095
+  },
+  "ours5d": {
+   "geomean": 1.018262450569568,
+   "worst": 1.3566430683237836,
+   "n": 56,
+   "tuning_vs_stock": 0.08214996066134966
+  },
+  "ours_auto": {
+   "geomean": 1.0258651791408386,
+   "worst": 1.3692812170110535,
+   "n": 56,
+   "tuning_vs_stock": 0.017618801565658884
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ },
+ "L40S bf16": {
+  "status": "SEEN shapes, new GPU (Llama 3 8B, Qwen 2.5 7B, Llama 3 70B TP=8; Dongyoon round 6)",
+  "n_shapes": 84,
+  "ours1": {
+   "geomean": 1.0011682140477136,
+   "worst": 1.498986970121438,
+   "n": 84,
+   "tuning_vs_stock": 0.08662087868650775
+  },
+  "ours1pc": {
+   "geomean": 1.0009471148847384,
+   "worst": 1.4999989547554666,
+   "n": 84,
+   "tuning_vs_stock": 0.019711309101927185
+  },
+  "ours5d": {
+   "geomean": 0.9856291955905097,
+   "worst": 1.1151582260377095,
+   "n": 84,
+   "tuning_vs_stock": 0.25745810006325665
+  },
+  "ours_auto": {
+   "geomean": 0.9848080825517922,
+   "worst": 1.068879637947099,
+   "n": 84,
+   "tuning_vs_stock": 0.06809050946465613
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ },
+ "L40S fp8": {
+  "status": "SEEN shapes, new GPU (Llama 3 8B, Qwen 2.5 7B, Llama 3 70B TP=8; Dongyoon round 6)",
+  "n_shapes": 77,
+  "ours1": {
+   "geomean": 1.2066115270966096,
+   "worst": 7.587714847503286,
+   "n": 77,
+   "tuning_vs_stock": 0.024438142923912637
+  },
+  "ours1pc": {
+   "geomean": 1.0373651459302122,
+   "worst": 1.479392387801646,
+   "n": 77,
+   "tuning_vs_stock": 0.005026464042718302
+  },
+  "ours5d": {
+   "geomean": 1.0081865246249189,
+   "worst": 1.283703036529586,
+   "n": 77,
+   "tuning_vs_stock": 0.089204342037398
+  },
+  "ours_auto": {
+   "geomean": 0.9958657747279773,
+   "worst": 1.2760261870797134,
+   "n": 77,
+   "tuning_vs_stock": 0.026539302674863055
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ },
+ "H100 PCIe bf16": {
+  "status": "SEEN shapes, new GPU, DIAGNOSED in round 7 (Llama 3 8B, Qwen 2.5 7B; Dongyoon round 6)",
+  "n_shapes": 56,
+  "ours1": {
+   "geomean": 1.194251846690563,
+   "worst": 2.58751595723189,
+   "n": 56,
+   "tuning_vs_stock": 0.052406430311851666
+  },
+  "ours1pc": {
+   "geomean": 1.1798198016338841,
+   "worst": 2.586154804616847,
+   "n": 56,
+   "tuning_vs_stock": 0.014997962567597967
+  },
+  "ours5d": {
+   "geomean": 1.0803348220674924,
+   "worst": 1.2617476999586095,
+   "n": 56,
+   "tuning_vs_stock": 0.23222785509470145
+  },
+  "ours_auto": {
+   "geomean": 1.0649345249570825,
+   "worst": 1.2602256141625903,
+   "n": 56,
+   "tuning_vs_stock": 0.03993892799147254
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ },
+ "H100 PCIe fp8": {
+  "status": "SEEN shapes, new GPU, DIAGNOSED in round 7 (Llama 3 8B, Qwen 2.5 7B; Dongyoon round 6)",
+  "n_shapes": 56,
+  "ours1": {
+   "geomean": 1.6713605120856272,
+   "worst": 3.4826874167121398,
+   "n": 56,
+   "tuning_vs_stock": 0.012343347849369971
+  },
+  "ours1pc": {
+   "geomean": 1.5746844482046798,
+   "worst": 2.750945548093215,
+   "n": 56,
+   "tuning_vs_stock": 0.0036886263524961316
+  },
+  "ours5d": {
+   "geomean": 1.3303731128580243,
+   "worst": 2.118670770856076,
+   "n": 56,
+   "tuning_vs_stock": 0.07839638374011575
+  },
+  "ours_auto": {
+   "geomean": 1.3594276531722123,
+   "worst": 2.4178164250010803,
+   "n": 56,
+   "tuning_vs_stock": 0.013821065447690217
+  },
+  "ind_triton": "pending (not in round-6 runs)"
+ }
+}
