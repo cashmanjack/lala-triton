@@ -385,3 +385,25 @@ ours1e/ours1f/ours1ef are measured at M <= 64 only (M=1, 8, 32 here); at M >= 12
 For 5g additionally: benchmark fraction and tuning time (first-call seconds, geomean over shapes) are reported against stock max-autotune; **registered threshold (vi): geomean 5g first-call time <= 0.75 x stock's**. A failing (vi) with passing (i)-(iii) is reported as "quality yes, cost no".
 **Decision rule.** Each of 5e, 5f, 5g becomes a recommended default only if (i)-(iv) hold for BOTH dtypes (5g also (vi)). Otherwise it stays OFF and the failure is reported. If both pass, the simplest (5e, then 5g) is recommended. No re-tuning on these shapes.
 **Honest limits registered up front:** one GPU model (RTX 6000 Ada, power-capped), 4 calibration (N,K) sizes for 5f (thin), diagnosis-grade timing for 5e/5f fitting, no Hopper, no real tritonBLAS code, no end-to-end serving test.
+
+### Amendment 7 (part A): 2026-11-28, written BEFORE any round-7 timing data (fair baseline, harness, profile fixes)
+**Scope of part A.** The `ind_triton` baseline, harness changes, and profile fixes. **Rule 5h (stricter ours_auto trigger) is NOT registered here**; it will be appended as
+Amendment 7 part B, with its threshold and pass criteria, before any 5h output is computed on any data. No round-7 validation data exists at the time of writing
+(the H100/L40S round-6 files from Dongyoon were not on this machine, and NVML was down, so nothing was timed).
+**1. Baseline `ind_triton`.** Stock Inductor max-autotune-no-cudagraphs with `max_autotune_gemm_backends='TRITON'`: the same search as `ind_auto` restricted to the
+kernel family ours uses. Every R5-V criterion ((i) geomean <= 1.03, (ii) worst <= 1.15; (iii) is baseline-independent) is reported against BOTH `ind_auto` and `ind_triton`,
+with cuBLAS as an extra column. A method "passes vs X" only for the baseline X named. Neither baseline replaces the other in earlier verdicts.
+**2. Harness (applies to every method in round-7 runs).** (a) Inductor's on-disk autotune cache is off (`autotune_local_cache=False`) so `ind_triton` cannot reuse `ind_auto`'s
+timings. (b) Each Inductor compile records the kept choice from Inductor's own timing table: `backend` = ATEN / TRITON / none, plus the best ATen and best Triton time.
+(c) Shapes where Inductor does not autotune (`backend == none`: bf16 M=1, which max-autotune decomposes into multiply+sum because coordinate-descent tuning is on;
+for older runs inferred from that rule) carry no selection signal. They stay in the R5-V numbers as before and are ALSO reported excluded ("selection shapes only").
+(d) Fixed bug: a stale hook log made such shapes report the previous shape's pick. (e) `--tma` (opt-in, fp8 only in torch 2.6, SM >= 90) is reported as separate runs, never pooled.
+**3. Profile fixes (no refit of anything: the same raw calibration timings, rebuilt).** (a) The time model takes the dense peak from the profile (`peak_tflops`; table of
+datasheet peaks in `profile.KNOWN_GPUS`); eff is recomputed from the raw `ms` at build time, so peak x eff and therefore every prediction is unchanged by the choice of peak
+(unit test; the RTX 6000 Ada profile rebuilt from its raw files is bit-identical, 224/224 picks). (b) Occupancy uses the GPU's SM limits by compute capability (was Ada's
+100 KiB / 48 warps / 24 CTAs on every GPU); this DOES change H100 predictions. (c) `l2_eff` comes from an explicit `--l2-eff-mib` or `--l2-eff-from-knee` (min of the
+seq/strided timing knee), and `l2_eff_source` says which; no default for non-Ada GPUs. (d) SM >= 90 only: 6 extra calibration tiles (`space.HOPPER_EXTRA`); per-block SMEM limit from the arch.
+**What is NOT changed:** M3 traffic model, time-model form, 5d/5e/5g rules and their thresholds, `params_5e.json` (still the Ada fit; on H100 the 5e floor and therefore
+`ours_auto` use Ada's t_iter, a known limitation), oracle pools.
+**Data labels.** Dongyoon's round-6 H100 oracle pools, when used, are diagnostic seen data: they may be used to diagnose and re-rank offline, never to fit or choose a rule's threshold
+after part B is written. Held-out status of every round-7 cell will be stated in REPORT_7 (L40S Gemma 2 9B / Mistral NeMo 12B / Phi-3 medium = the pre-registered held-out test).
