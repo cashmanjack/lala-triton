@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 import itertools, pytest
 from lala_triton import model as m
 MiB = 2**20; L2 = 102 * MiB
-PROF = dict(n_sm=142, l2_eff=L2, hbm_bw=8e11, l2_bw=4e12, lat=dict(bf16=5e-7, fp8=5e-7), eff={}, meta={})
+PROF = dict(n_sm=142, l2_eff=L2, hbm_bw=8e11, l2_bw=4e12, lat=dict(bf16=5e-7, fp8=5e-7), eff={}, meta={}, peak_tflops=dict(bf16=364.2, fp8=728.5))
 from lala_triton.profile import Profile; PROF = Profile(PROF)
 
 def cases():

@@ -43,7 +43,10 @@ def sweep(out, gpu=0, shard=(0, 1), dtypes=('bf16', 'fp8'), ms=CAL_MS, nks=CAL_N
     """Time every feasible tile (BM <= min(64, 5d cap), G=8, layout ABT) on the calibration (N,K) x M grid. Resumable append-only CSV. Diagnosis-grade timing
     (0.15 s warmup / window_s window / no cooldown), NOT the sustained protocol. Caller sets CUDA_VISIBLE_DEVICES before importing torch."""
     import csv, os, time
+    import torch
     from . import space, _measure, model as M3
+    from .profile import limits_for
+    lim = limits_for(torch.cuda.get_device_capability())
     done = set()
     if os.path.exists(out):
         for r in csv.DictReader(open(out)): done.add((r['dtype'], r['N'], r['K'], r['M'], r['tile']))
@@ -58,7 +61,7 @@ def sweep(out, gpu=0, shard=(0, 1), dtypes=('bf16', 'fp8'), ms=CAL_MS, nks=CAL_N
         try: res, meta = _measure.time_cfg(sh, dict(t, G=8), 0, warmup_s=0.15, window_s=window_s, cooldown_s=0.0)
         except Exception as e: row = dict(dtype=dt, N=N, K=K, M=M, tile=tk, ok=0); res = 'x'
         if res != 'x':
-            row = dict(dtype=dt, N=N, K=K, M=M, tile=tk, ok=int(res is not None), n_regs=meta['n_regs'], shared=meta['shared'], occ=M3.occupancy(meta['shared'], meta['n_regs'], t['num_warps']),
+            row = dict(dtype=dt, N=N, K=K, M=M, tile=tk, ok=int(res is not None), n_regs=meta['n_regs'], shared=meta['shared'], occ=M3.occupancy(meta['shared'], meta['n_regs'], t['num_warps'], lim),
                        ms=(res['ms_per_gemm'] if res else ''), sm_clk=(res['sm_clk_med'] if res else ''), power=(res['power_mean'] if res else ''))
         new = not os.path.exists(out) or os.path.getsize(out) == 0
         with open(out, 'a', newline='') as f:

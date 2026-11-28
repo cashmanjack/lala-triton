@@ -2,7 +2,7 @@
 import math
 ESIZE = {'bf16': 2, 'fp8': 1}
 OUT_ESIZE = {'bf16': 2, 'fp8': 2}
-PEAK = {'bf16': 364.2e12, 'fp8': 728.5e12}
+# Round 7: no PEAK constant here any more. The peak comes from the profile (Profile.peak); see profile.KNOWN_GPUS / ADA_DEFAULT_PEAK.
 LAUNCH = 4e-6
 import os
 PAD = os.environ.get('LALA_TRITON_PADCAP', '0') == '1'     # Amendment 5d: BM cap + padded-row A charge; default OFF until validated
@@ -17,16 +17,19 @@ def tile_key(bm, bn, bk, s, w): return f'{bm}x{bn}x{bk}_w{w}_s{s}'
 def parse_tile(t):
     a, w, s = t.split('_'); bm, bn, bk = map(int, a.split('x')); return bm, bn, bk, int(s[1:]), int(w[1:])
 
-def occupancy(shared, n_regs, num_warps, smem=100*1024, regs=65536, max_warps=48, max_cta=24):
-    """Resident CTAs per SM from compiled metadata (1 KiB SMEM reserved per CTA)."""
+def occupancy(shared, n_regs, num_warps, lim=None):
+    """Resident CTAs per SM from compiled metadata (1 KiB SMEM reserved per CTA). lim = per-SM limits (profile.SM_LIMITS); default sm_89 (Ada)."""
+    if lim is None:
+        from .profile import ADA_LIMITS as lim
+    smem, regs, max_warps, max_cta = lim['smem_sm'], lim['regs'], lim['max_warps'], lim['max_cta']
     n = min(max_cta, max_warps // num_warps, regs // max(1, n_regs * 32 * num_warps), smem // (shared + 1024) if shared else max_cta)
     return max(1, n)
 
-def estimate_occ(BM, BN, BK, st, w, s):
+def estimate_occ(BM, BN, BK, st, w, s, lim=None):
     """Pre-compile occupancy guess for tiles not in the profile: SMEM (st-1 buffers) and ~ (acc regs + 48) per thread."""
     shared = max(st - 1, 1) * (BM + BN) * BK * s
     regs = min(255, BM * BN // (32 * w) + 48)
-    return occupancy(shared, regs, w)
+    return occupancy(shared, regs, w, lim)
 
 def window(M, N, BM, BN, occ, n_sm):
     P = math.ceil(M / BM) * math.ceil(N / BN)
@@ -62,14 +65,14 @@ def predict(M, N, K, cfg, dtype, prof, layout='ABT', occ=None, eff=None, detail=
     BM, BN, BK, G, w, st = cfg['BM'], cfg['BN'], cfg['BK'], cfg['G'], cfg['num_warps'], cfg['num_stages']
     n_sm, s, so = prof['n_sm'], ESIZE[dtype], OUT_ESIZE[dtype]
     tk = tile_key(BM, BN, BK, st, w)
-    if occ is None: occ = prof.occ_for(dtype, layout, tk) or estimate_occ(BM, BN, BK, st, w, s)
+    if occ is None: occ = prof.occ_for(dtype, layout, tk) or estimate_occ(BM, BN, BK, st, w, s, prof.sm_limits())
     if eff is None: eff = prof.eff_for(dtype, layout, tk)
     P, W = window(M, N, BM, BN, occ, n_sm)
     A, B, info = traffic(M, N, K, BM, BN, G, W, s, prof['l2_eff'])
     if TRAFFIC == 'naive':
         A = B = 0.5 * max(naive_read_bytes(M, N, K, BM, BN, s), (M + N) * K * s)   # naive reads split evenly; only the sum enters the time
     nbytes = A + B + M * N * so
-    t_comp = math.ceil(P / n_sm) * 2 * BM * BN * K / (PEAK[dtype] / n_sm * eff)
+    t_comp = math.ceil(P / n_sm) * 2 * BM * BN * K / (prof.peak(dtype) / n_sm * eff)
     inflight = min(P, n_sm * occ) * max(st - 1, 1) * (BM + BN) * BK * s
     needed = prof['lat'][dtype] * prof['hbm_bw']
     attain = min(1.0, inflight / needed)

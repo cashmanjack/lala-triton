@@ -31,7 +31,7 @@ GS = (8, 16, 32, 4, 1)
 def _L_total(M, N, K, BM, BN, BK, dtype, prof):
     n_sm, s, so = prof['n_sm'], M3.ESIZE[dtype], M3.OUT_ESIZE[dtype]
     mi_m, mi_n, mi_k = MI[dtype]
-    L_MI = 2 * mi_m * mi_n * mi_k / (M3.PEAK[dtype] / n_sm)
+    L_MI = 2 * mi_m * mi_n * mi_k / (prof.peak(dtype) / n_sm)      # round 7: profile peak (was the Ada constant)
     L_comp = L_MI * math.ceil(BM / mi_m) * math.ceil(BN / mi_n) * math.ceil(BK / mi_k)
     nm, nn = math.ceil(M / BM), math.ceil(N / BN)
     T_out = nm * nn; C = min(T_out, n_sm); waves = math.ceil(T_out / n_sm)
