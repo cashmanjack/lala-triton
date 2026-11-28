@@ -210,7 +210,8 @@ def build(args, name):
         bm, bn, bk, st, w = M3.parse_tile(r['tile']); cfg = dict(BM=bm, BN=bn, BK=bk)
         k = f"{r['dtype']}|{r['layout']}"
         eff.setdefault(k, {})[r['tile']] = eff_of(Mx, Nx, Kx, r['dtype'], cfg, float(r['ms']), n_sm, peak[r['dtype']] * 1e12)   # from raw ms, this profile's peak
-        meta.setdefault(k, {})[r['tile']] = dict(occ=M3.occupancy(int(r['shared']), int(r['n_regs']), w, lim), n_regs=int(r['n_regs']), shared=int(r['shared']))
+        meta.setdefault(k, {})[r['tile']] = dict(occ=M3.occupancy(int(r['shared']), int(r['n_regs']), w, lim), n_regs=int(r['n_regs']), shared=int(r['shared']),
+                                                 n_spills=int(r['n_spills']))      # Amendment 7c: spilling tiles can be feasible on SM >= 90; recorded per tile
     mx = {k: max(v.values()) for k, v in eff.items()}
     cov = coverage(R, name, args.shard[1])
     kfiles = [f'{R}/calib_{name}_kernel_{i}of{args.shard[1]}.txt' for i in range(args.shard[1])]
@@ -226,7 +227,9 @@ def build(args, name):
     if ce and cl:
         h = float(np.median(cl) / np.median(ce)); prof['clock'] = dict(eff_median_mhz=float(np.median(ce)), smallM_median_mhz=float(np.median(cl)), H_raw=h, H=min(3.0, max(1.0, h)))
     else: prof['clock'] = dict(H=1.0, note='no clock data in raw calibration files: 5h equals 5g on this profile')
-    for fam, c in cov.items(): log(f"coverage {fam}: {c['timed']}/{c['grid']} grid tiles timed, {c['tried']} tried, skipped {c['skipped_by_reason']}")
+    for fam, c in cov.items():
+        c['timed_with_spills'] = sum(1 for v in meta.get(fam, {}).values() if v['n_spills'] > 0)
+        log(f"coverage {fam}: {c['timed']}/{c['grid']} grid tiles timed ({c['timed_with_spills']} of them spill), {c['tried']} tried, skipped {c['skipped_by_reason']}")
     if any(v > 1.0 for v in mx.values()): log(f'WARNING: eff > 1 in {mx}: the peak in use ({peak}) is below what was measured; check --peak-*')
     # fit lat per dtype on calibration small-M shapes only
     lat_rows = sum([rows(f'{R}/calib_{name}_lat_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], [])

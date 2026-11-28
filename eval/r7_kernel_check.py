@@ -3,7 +3,7 @@
   inductor  = Inductor's own mm / scaled_mm template compiled for exactly that config (lala_triton.inductor_kernel),
   inductor+tma (with --tma, fp8 only) = Inductor's persistent TMA scaled-mm template for that config (torch 2.6: SM >= 90 only; elsewhere the
             normal template runs and the row says template_is_tma=False),
-under the sustained protocol, and check each against cuBLAS. Spilling kernels ARE timed (calibration still excludes them, PREREGISTRATION R5-C);
+under the sustained protocol, and check each against cuBLAS. Spilling kernels ARE timed (calibration admits them on SM >= 90 only, Amendment 7c);
 regs, spills and SMEM are reported for every kernel.
 python3 eval/r7_kernel_check.py --gpu 0 --out results/<gpu>/r7_kernel_check.csv [--tma]   (about 10 min, 20 with --tma; resumable)"""
 import argparse, csv, json, os, sys, time
@@ -19,7 +19,7 @@ R.setup_env(a.gpu)
 import torch
 from lala_triton import model as M3, inductor_kernel as IK
 from lala_triton.kernels import launch
-from lala_triton._measure import Shape, skip_reason
+from lala_triton._measure import Shape, skip_reason, spills_allowed
 from lala_triton._sustained import make_graph, measure
 B = R.Bench(a.profile, a.gpu)
 done = set()
@@ -54,7 +54,7 @@ for model, g, M, N, K in SHAPES:
                         y = fn(x, w); torch.cuda.synchronize()
                         fns = [lambda aa=aa, bb=bb: fn(aa, bb) for aa, bb, _ in sh.sets]
                     err = float(((y.float() - ref).abs().max() / ref.abs().max()).item())
-                    why = skip_reason(meta)
+                    why = skip_reason(meta, allow_spills=spills_allowed())      # calibration's rule on this GPU (Amendment 7c: spills feasible on SM >= 90)
                     gr, L, _ = make_graph(fns); res, _ = measure(gr, L, a.gpu, 0.3, 0.8, 0.3); del gr      # timed even if it spills
                     write(dict(gpu=gpu_name, model=model, gemm=g, dtype=dt, M=M, N=N, K=K, tile=t, kernel=kern, ms=res['ms_per_gemm'], sm_clk=res['sm_clk_med'], max_rel_err=err,
                                n_regs=meta['n_regs'], n_spills=meta['n_spills'], shared=meta['shared'], calib_feasible=int(not why), calib_skip_reason=why,

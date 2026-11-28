@@ -230,3 +230,8 @@ For H100 bf16: 331 / 412 and 335 / 412 timed, with 55–57 spills and 20–22 ov
 - On H100, fp8 tiles with 128 accumulator values per thread spill in *every* Triton GEMM kernel this torch/Triton version produces for `_scaled_mm`'s default precision. That includes the large tiles that the tritonBLAS-style baseline and Inductor time as fastest.
 - The pre-registered no-spill rule therefore removes the large fp8 tiles from our search space on H100. Whether to admit spilling tiles is a decision for you. It needs an amendment to R5-C. The H1 verdict will show whether those tiles are actually the fast ones (criterion 2).
 - The H100 bf16 and fp8 results in sections 2–7 used a calibration whose fp8 kernels were not the ones that ran. Treat the H100 fp8 diagnosis as superseded by this section, pending the env check.
+
+**Decision (Amendment 7c, 2026-11-28, before any new H100 data).**
+- On SM ≥ 90, spilling tiles are feasible for calibration, selection and the oracle; profiles record n_regs, n_spills and shared per tile.
+- Ada and L40S keep R5-C, so the L40S held-out run is unaffected.
+- Kernel-check criterion 2 is now information only. The fp8 reruns are gated on correctness (criterion 1) alone.

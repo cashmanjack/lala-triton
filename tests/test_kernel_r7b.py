@@ -12,6 +12,7 @@ def M(monkeypatch):
     sys.modules.pop('lala_triton._sustained', None); sys.modules.pop('lala_triton._measure', None)
     import lala_triton._measure as M
     monkeypatch.setattr(M, 'smem_block_limit', lambda: 99 * 1024)
+    monkeypatch.setattr(M, 'spills_allowed', lambda cc=None: False)        # Ada rule by default; Hopper tests override
     monkeypatch.setattr(M, 'make_graph', lambda fns: ('g', 1, 0.1))
     monkeypatch.setattr(M, 'measure', lambda g, L, gpu, **k: (dict(ms_per_gemm=1.0), None))
     yield M
@@ -88,3 +89,33 @@ def test_skip_log_and_coverage(tmp_path, monkeypatch):
     cov = C.coverage(str(tmp_path), 'h', 1)
     assert cov['fp8|ABT']['skipped_by_reason'] == {'spills': 2} and cov['fp8|ABT']['grid'] == 451 and cov['fp8|ABT']['tried'] == 6
     assert cov['bf16|AB']['skipped_by_reason'] == {} and cov['bf16|AB']['timed'] == 6
+
+
+def test_spill_rule_7c(M, monkeypatch):
+    """Amendment 7c: spilling tiles feasible on SM >= 90 only; Ada/L40S keep R5-C."""
+    from lala_triton import inductor_kernel as IK
+    monkeypatch.setattr(IK, 'kind', lambda cc=None: 'harness')
+    import torch; monkeypatch.setattr(torch.cuda, 'synchronize', lambda: None)
+    monkeypatch.setattr(M, 'launch', lambda a, b, c, cfg: _K(255, 54, 98304))
+    cfg = dict(BM=128, BN=128, BK=128, G=8, num_warps=4, num_stages=3)
+    assert M.time_cfg(_Sh(), cfg, 0)[0] is None                              # Ada: skipped
+    monkeypatch.setattr(M, 'spills_allowed', lambda cc=None: True)
+    res, meta = M.time_cfg(_Sh(), cfg, 0)
+    assert res is not None and meta['reason'] == '' and meta['n_spills'] == 54     # Hopper: timed, spills recorded
+    monkeypatch.setattr(M, 'launch', lambda a, b, c, cfg: _K(255, 54, 300 * 1024))
+    assert M.time_cfg(_Sh(), cfg, 0)[1]['reason'].startswith('smem=')       # SMEM limit still applies
+
+def test_spills_allowed_by_cc(M):
+    assert M.spills_allowed.__name__ == '<lambda>'        # the fixture stubs it; check the real rule from the module source
+    import importlib, sys
+    sys.modules.pop('lala_triton._measure', None); real = importlib.import_module('lala_triton._measure'); M = real
+    assert M.spills_allowed((9, 0)) and M.spills_allowed((10, 0)) and not M.spills_allowed((8, 9)) and not M.spills_allowed((8, 0))
+
+def test_profile_records_spills(tmp_path):
+    import argparse
+    from lala_triton import calibrate as C
+    from tests.test_profile_r7 import _write_raw, _args
+    _write_raw(tmp_path, 'h')
+    p = C.build(_args(tmp_path), 'h')
+    assert all('n_spills' in v for fam in p['meta'].values() for v in fam.values())
+    assert all('timed_with_spills' in c for c in p['coverage'].values())

@@ -17,16 +17,23 @@ class Shape:
         self.sets = buffer_sets(M, N, K, dtype, layout)
     def close(self): del self.sets; torch.cuda.empty_cache()
 
+def spills_allowed(cc=None):
+    """Amendment 7c: register-spilling tiles are feasible on SM >= 90 (Inductor's autotuner includes them there); below 9.0 R5-C (0 spills) applies."""
+    if cc is None: cc = torch.cuda.get_device_capability()
+    return tuple(cc) >= (9, 0)
+
 def skip_reason(meta, allow_spills=False):
-    """'' if the config is feasible under R5-C (compiles, 0 spills, SMEM within the per-block limit), else the reason."""
+    """'' if the config is feasible (compiles, SMEM within the per-block limit, and 0 spills unless allow_spills), else the reason."""
     if meta.get('template', '') is None: return 'no_template (Inductor lowered this GEMM without its mm template)'
     if meta['n_spills'] > 0 and not allow_spills: return f"spills={meta['n_spills']} (n_regs={meta['n_regs']})"
     if meta['shared'] > smem_block_limit(): return f"smem={meta['shared']}>{smem_block_limit()}"
     return ''
 
-def time_cfg(sh, cfg, gpu, warmup_s=0.5, window_s=1.5, cooldown_s=1.0, kernel=None, allow_spills=False, tma=False):
+def time_cfg(sh, cfg, gpu, warmup_s=0.5, window_s=1.5, cooldown_s=1.0, kernel=None, allow_spills=None, tma=False):
+    """allow_spills: None = the rule for this GPU (spills_allowed(), Amendment 7c); True/False override (the kernel check times everything)."""
     from . import inductor_kernel as IK
     kind = kernel or IK.kind()
+    if allow_spills is None: allow_spills = spills_allowed()
     if kind == 'harness':
         kern = launch(*sh.sets[0], cfg); torch.cuda.synchronize()        # compile + metadata
         meta = dict(n_regs=kern.n_regs, n_spills=kern.n_spills, shared=kern.metadata.shared)
