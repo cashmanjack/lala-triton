@@ -6538,6 +6538,36 @@
   "bf16": 2.9552092352028875e-06,
   "fp8": 2.580861540418077e-06
  },
+ "coverage": {
+  "bf16|AB": {
+   "grid": 410,
+   "tried": 410,
+   "timed": 351,
+   "not_tried": 0,
+   "skipped_by_reason": {
+    "spills": 59
+   }
+  },
+  "bf16|ABT": {
+   "grid": 410,
+   "tried": 410,
+   "timed": 347,
+   "not_tried": 0,
+   "skipped_by_reason": {
+    "spills": 63
+   }
+  },
+  "fp8|ABT": {
+   "grid": 449,
+   "tried": 449,
+   "timed": 383,
+   "not_tried": 0,
+   "skipped_by_reason": {
+    "spills": 66
+   }
+  }
+ },
+ "timing_kernel": "harness (not recorded: calibrated before round 7b)",
  "notes": "lala_triton REIMPLEMENTATION; eff calibrated sustained on 8192^3, G=8, recomputed at build from raw ms with peak_tflops; see PREREGISTRATION Amendments 5/5a/7.",
  "clock": {
   "eff_median_mhz": 1605.0,

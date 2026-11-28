@@ -6,7 +6,7 @@ Run the commands in order, from the repo root. Each long job runs under `nohup` 
 ```bash
 git checkout main && git pull
 pip install -e . --no-deps
-python3 -m pytest -p no:anyio tests -q                         # expect 193 passed, no GPU needed
+python3 -m pytest -p no:anyio tests -q                         # expect 198 passed, no GPU needed
 G=H100      # on the L40S machine: G=L40S
 mkdir -p results/$G logs/r7
 python3 - <<'EOF' | tee results/$G/env.txt
@@ -19,48 +19,61 @@ EOF
 ```
 
 ## H100
+**What changed after your kernel check (round 7b).** Your fp8 "infeasible" tiles are real, but not specific to our kernel. On sm_90 Inductor's own fp8 template spills exactly the same way, because `_scaled_mm`'s default (`use_fast_accum=False`) is written as `acc += tl.dot(a, b)`, which keeps a second fp32 tile live. Inductor just doesn't reject spilling kernels; our calibration does. See REPORT_7, section 10. On SM >= 90, calibration, the oracle and the tritonBLAS-style launch now time **Inductor's own compiled kernel** for each config instead of our transcription. The order below is fixed: kernel check, then calibration, then bf16 reruns, then fp8 reruns **only if the check passes**.
 
-**H1. Kernel equivalence check (about 10 min).** This times the same tiles through our calibration kernel and through Inductor's own kernel, and checks both against cuBLAS. It tests the main hypothesis from your round-6 data (REPORT_7, Step 3).
+**H1. Kernel check with the TMA template, and its verdict (about 25 min).** Use the new output file name: the old `r7_kernel_check.csv` has different columns.
 ```bash
-nohup python3 eval/r7_kernel_check.py --gpu 0 --profile profiles/h100_r7.json --out results/H100/r7_kernel_check.csv > logs/r7/h100_kernel_check.log 2>&1 &
+nohup python3 eval/r7_kernel_check.py --gpu 0 --tma --profile profiles/h100_r7.json --out results/H100/r7b_kernel_check.csv > logs/r7/h100_kernel_check_b.log 2>&1 &
+# when the log says "kernel check done":
+python3 eval/r7_kernel_check_verdict.py results/H100/r7b_kernel_check.csv | tee results/H100/r7b_kernel_check_verdict.txt
 ```
+The verdict is PASS when (1) every Inductor kernel matches cuBLAS within the pre-registered tolerance, and (2) for each fp8 shape the fastest non-spilling tile is within 10% of the fastest tile overall. If it says FAIL, run H2 and H3 but **not H4 or H5**, and send everything back.
 
-**H2. Recalibrate with the new grid, the datasheet peak, H100 SM limits, and L2 from the knee (about 90 min).** Run it after H1 finishes, on the same GPU.
+**H2. Recalibrate (about 2–3 h; it now compiles every tile through Inductor).** Run it after H1, on the same GPU. The name `h100_r7c` is new on purpose: do not resume an earlier `h100_r7b` calibration, which timed a different kernel.
 ```bash
-nohup python3 -m lala_triton.calibrate --out profiles/h100_r7b.json --gpu 0 --shard 0/1 > logs/r7/h100_calib.log 2>&1 &
+nohup python3 -m lala_triton.calibrate --out profiles/h100_r7c.json --gpu 0 --shard 0/1 > logs/r7/h100_calib_c.log 2>&1 &
 # when the log says "calibration shard done":
-python3 -m lala_triton.calibrate --out profiles/h100_r7b.json --shard 0/1 --build-only --l2-eff-from-knee
-python3 -c "import json; p=json.load(open('profiles/h100_r7b.json')); print(p['peak_source']); print(p['l2_eff_source']); print(p['clock']); print({k: len(v) for k, v in p['eff'].items()})"
+python3 -m lala_triton.calibrate --out profiles/h100_r7c.json --shard 0/1 --build-only --l2-eff-from-knee 2>&1 | tee logs/r7/h100_build_c.log
+python3 -c "import json; p=json.load(open('profiles/h100_r7c.json')); print(p['timing_kernel'], p['peak_source'][:40], p['clock']); [print(k, v) for k, v in p['coverage'].items()]"
 ```
-The last line should print the H100 PCIe datasheet peak, a timing-knee L2 source, and a `clock` entry with H > 1. The tile counts should be about 330 for each bf16 layout and about 370 for fp8. In round 6, fp8 had only 276, because the fp8 eff stage stopped after 333 of its 449 tiles. If fp8 comes out low again, rerun the calibrate command: it resumes where it stopped.
+The last line should print `inductor`, the H100 PCIe peak, a `clock` entry with H > 1, and per-family coverage. Every skipped tile and its reason is in `runs/calib_h100_r7c_skipped_0of1.csv`. Expect most fp8 tiles with 128 accumulator values per thread (e.g. 128x128 with 4 warps, 128x256 with 8 warps) to be skipped as `spills`. That is the finding, not an error. If coverage shows `not_tried` > 0, rerun the calibrate command: it resumes.
 
-**H3. Rerun Llama 3 8B and Qwen 2.5 7B with every method (about 4.5 h per model).**
+**H3. bf16 reruns, Llama 3 8B and Qwen 2.5 7B (about 3–4 h per model).**
 ```bash
 M_ALL=ind_auto,ind_triton,cublas,ours1,ours1pc,ours5d,ours_auto,ours_auto_h,tritonblas,oracle
 nohup bash -c "
-python3 eval/run_eval.py --profile profiles/h100_r7b.json --models llama3-8b  --dtypes bf16,fp8 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_llama3-8b  --out results/H100 --gpu 0 &&
-python3 eval/run_eval.py --profile profiles/h100_r7b.json --models qwen2.5-7b --dtypes bf16,fp8 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_qwen2.5-7b --out results/H100 --gpu 0
-" > logs/r7/h100_runs.log 2>&1 &
+python3 eval/run_eval.py --profile profiles/h100_r7c.json --models llama3-8b  --dtypes bf16 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_bf16_llama3-8b  --out results/H100 --gpu 0 &&
+python3 eval/run_eval.py --profile profiles/h100_r7c.json --models qwen2.5-7b --dtypes bf16 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_bf16_qwen2.5-7b --out results/H100 --gpu 0
+" > logs/r7/h100_bf16.log 2>&1 &
 ```
-With a second GPU, run the Qwen command separately with `--gpu 1`, at the same time as Llama.
+With a second GPU, run the Qwen command separately with `--gpu 1`.
 
-**H4. Extra run: Inductor's persistent TMA template on (fp8 only, about 1 h per model).** In torch 2.6 this template exists only for fp8, and only on SM ≥ 90.
+**H4. fp8 reruns, ONLY if H1 printed `VERDICT: PASS` (about 3–4 h per model).**
 ```bash
-nohup bash -c "
-python3 eval/run_eval.py --tma --profile profiles/h100_r7b.json --models llama3-8b  --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods ind_auto,ind_triton,ours1pc,ours5d,ours_auto,ours_auto_h --tag r7_h100_tma_llama3-8b  --out results/H100 --gpu 0 &&
-python3 eval/run_eval.py --tma --profile profiles/h100_r7b.json --models qwen2.5-7b --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods ind_auto,ind_triton,ours1pc,ours5d,ours_auto,ours_auto_h --tag r7_h100_tma_qwen2.5-7b --out results/H100 --gpu 0
+M_ALL=ind_auto,ind_triton,cublas,ours1,ours1pc,ours5d,ours_auto,ours_auto_h,tritonblas,oracle
+grep -q "VERDICT: PASS" results/H100/r7b_kernel_check_verdict.txt && nohup bash -c "
+python3 eval/run_eval.py --profile profiles/h100_r7c.json --models llama3-8b  --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_fp8_llama3-8b  --out results/H100 --gpu 0 &&
+python3 eval/run_eval.py --profile profiles/h100_r7c.json --models qwen2.5-7b --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods $M_ALL --oracle-ms 1,8,32,128 --tag r7_h100_fp8_qwen2.5-7b --out results/H100 --gpu 0
+" > logs/r7/h100_fp8.log 2>&1 &
+```
+
+**H5. Extra run, also only if H1 passed: Inductor's persistent TMA template on (fp8 only, about 1–2 h per model).**
+```bash
+grep -q "VERDICT: PASS" results/H100/r7b_kernel_check_verdict.txt && nohup bash -c "
+python3 eval/run_eval.py --tma --profile profiles/h100_r7c.json --models llama3-8b  --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods ind_auto,ind_triton,ours1pc,ours5d,ours_auto,ours_auto_h --tag r7_h100_tma_llama3-8b  --out results/H100 --gpu 0 &&
+python3 eval/run_eval.py --tma --profile profiles/h100_r7c.json --models qwen2.5-7b --dtypes fp8 --ms 1,8,32,128,512,2048,8192 --methods ind_auto,ind_triton,ours1pc,ours5d,ours_auto,ours_auto_h --tag r7_h100_tma_qwen2.5-7b --out results/H100 --gpu 0
 " > logs/r7/h100_tma.log 2>&1 &
 ```
 
-**Send back** (H100 total: about 12 h on one GPU):
+**Send back** (H100 total: about 9–11 h with fp8, 5–6 h without):
 ```bash
-zip -r r7_H100.zip results/H100 profiles/h100_r7b.json runs/calib_h100_r7b_* logs/r7
+zip -r r7_H100.zip results/H100 profiles/h100_r7c.json runs/calib_h100_r7c_* logs/r7
 ```
 
 ## L40S: the pre-registered held-out test
 The L40S run on **Gemma 2 9B, Mistral NeMo 12B and Phi-3 medium** is the held-out test. Its rules are pre-registered in `PREREGISTRATION.md`: Amendments 5e/5f/5g for Hybrid (`ours_auto`) and Amendment 7 part B, criterion 3, for Hybrid strict (`ours_auto_h`). None of these models has been run on an L40S. Please run them exactly as written, and do not look at intermediate results to change anything. No recalibration is needed: `profiles/l40s_r7.json` in the repo was rebuilt from your round-6 calibration files.
 
-**L1. Kernel equivalence check (about 10 min; a control for the H100 check).**
+**L1. Kernel equivalence check (already done in round 7; skip unless asked). The L40S keeps our transcription kernel (it matched Inductor within 1–5%).**
 ```bash
 nohup python3 eval/r7_kernel_check.py --gpu 0 --profile profiles/l40s_r7.json --out results/L40S/r7_kernel_check.csv > logs/r7/l40s_kernel_check.log 2>&1 &
 ```

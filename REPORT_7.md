@@ -172,3 +172,61 @@ How to read the table:
 - **Results:** `results/r7/`.
 - **Run kit:** `RUN_DONGYOON.md`.
 - **Ada GPU work after the reboot:** `bash eval/r7_launch_ada.sh`.
+
+## 10. Round 7b: Dongyoon's kernel check, and why fp8 spills on H100 (2026-11-28)
+**What he measured.**
+- L40S: our transcription ("harness") and Inductor's kernel agree within 1–5% for every tile.
+- H100 bf16: the harness is 7–11% slower than Inductor's kernel.
+- H100 fp8: every harness tile is skipped as "infeasible" (255 registers, 34–62 spills). The Inductor versions run, but slowly.
+
+**(1) Why fp8 spills on sm_90, and why Inductor "doesn't fail".** I compiled both kernels for sm_90 on this machine (Triton 3.2 with its bundled ptxas, target sm_90a), using the same specialization as a real launch, and read registers and stack from the cubins. This reproduces his numbers exactly: harness 128×128×128 w4 s3 uses 255 registers and 216 bytes of stack, i.e. 54 spills, the count he reported.
+- **Inductor's own `scaled_mm` kernel spills too.** For that tile it uses 255 registers and 232 bytes of stack. "Doesn't fail" only means Inductor doesn't reject spilling template kernels: it compiles and benchmarks them, which is why they run slowly. Our calibration rejects any kernel with spills (R5-C), so ours shows up as "infeasible".
+- **Diff of the two kernels (torch 2.6):**
+
+  | | Inductor `scaled_mm` template | harness `_mm` |
+  |---|---|---|
+  | K loop | `acc += tl.dot(a, b, out_dtype=fp32)` (`USE_FAST_ACCUM=False`) | `acc += tl.dot(a, b)` |
+  | upcasts in the loop | none (`B_PROLOGUE_CAST_TYPE=None` for fp8) | none |
+  | scale | `acc *= scale_a * scale_b` once, after the loop | none |
+  | sizes / strides | literals baked into the kernel | runtime arguments |
+  | index hints | `tl.multiple_of` / `tl.max_contiguous` | none |
+
+  The accumulation is the same, and so are the spills.
+- **The cause is the accumulation form.** `acc += tl.dot(a, b)` keeps the dot's own fp32 result tile live next to the accumulator. For fp8 on sm_90 (`wgmma`), Triton does not fold this into in-place accumulation; for bf16 it does (bf16 tiles don't spill). This is inferred from the compiled outputs; I didn't read Triton's pass.
+  - Per thread this needs 2 × BM·BN/(32·warps) fp32 registers. Every fp8 tile at 128 accumulator values per thread spills, and every tile at 64 doesn't:
+
+    | tile (fp8, sm_90) | accumulator values / thread | registers | spill stack |
+    |---|---|---|---|
+    | 128×128 w4, 128×256 w8, 256×128 w8, 64×256 w4 | 128 | 255 | 136–248 bytes |
+    | 128×128 w8, 64×256 w8, 128×64 w4, 64×128 w4 | 64 | 164–181 | 0 |
+
+  - Rewriting the loop as in-place (`acc = tl.dot(a, b, acc)`, which is Inductor's `USE_FAST_ACCUM=True`) removes the spills in both kernels (0 stack). But on Hopper that is a different numeric (reduced-precision fp8 accumulation across K steps), so I didn't change it: the harness should match what `torch._scaled_mm` runs by default.
+  - **The persistent TMA template** (Inductor's code, generated here with our forced 128×128×128 w8 s3 config) compiles for sm_90 with 167 registers and no spills (128 with fast accumulation). `ptxas` rejects it on sm_89, as expected.
+- **bf16 (harness 7–11% slower):** the memory instructions are the same (36 16-byte `cp.async`, same `wgmma` count). The visible difference is integer index math: 12 runtime `rem` against 1, because our sizes and strides are runtime arguments while Inductor's are literals. That is plausibly the cost, but not proven.
+- **An inconsistency in Dongyoon's files, unresolved.** His round-6 H100 calibration recorded these same fp8 tiles with fewer registers and no spills: 128×128×128 w4 s3 at 201 registers (vs 255 + 54 spills now), 128×256×128 w8 s2 at 183, 64×64×128 at 72 (vs 96). His kernel check matches what Triton 3.2 produces here. **So his calibration was almost certainly compiled by a different compiler (Triton or ptxas) than his kernel check, and probably than his round-6 evaluation.** That would also explain section 2's finding that fp8 picks ran 2.2× slower than predicted: the eff came from non-spilling kernels, the runs used spilling ones. **We need the `env.txt` for both runs**, and the Triton version used for the round-6 calibration, if he can recover it.
+- **Also new:** on sm_90 a compiled tile can use more shared memory than our pre-compile estimate (sm_89 allocates stages − 1 pipeline buffers, Amendment 1; on sm_90 some 99 KiB-estimate tiles compiled at 144 KiB). 20–22 bf16 tiles per layout in his calibration were rejected at the old fixed 99 KiB limit. With the per-arch limit (227 KiB) they are now feasible.
+
+**(2) Fix.** `lala_triton/inductor_kernel.py` compiles **Inductor's own template** through real Inductor, with its config list forced to exactly one tile. It reports that kernel's registers, spills and shared memory from Inductor's compiled launcher, and flags GEMMs that Inductor lowers without a template (bf16 M=1). On SM ≥ 90, `_measure.time_cfg` (calibration, decode sweep, the oracle screen) and `run_eval`'s oracle and tritonBLAS-style launches use it; `LALA_TRITON_KERNEL=harness|inductor` overrides. On Ada nothing changes:
+- `kernels.py` is byte-identical, with its hash pinned in a test;
+- a test checks that the sm_89 path calls exactly the same launches and applies the same feasibility rule;
+- the three profiles rebuilt from raw files are identical in eff, occupancy, latency, L2 and clock (they only gain `coverage` and `timing_kernel` metadata);
+- on Ada, Inductor's kernel and the harness give bit-identical outputs for fp8 and bf16.
+
+**(3) Kernel check.** It now times spilling kernels anyway, reports registers, spills, SMEM and the calibration-feasibility verdict for both kernels, and has `--tma` (an `inductor+tma` row per fp8 tile, with `template_is_tma`, so a fallback to the normal template is visible). `eval/r7_kernel_check_verdict.py` turns the CSV into PASS/FAIL for the fp8 reruns:
+1. every Inductor kernel is within the pre-registered error tolerance;
+2. for each fp8 shape, the fastest non-spilling tile is within 1.10× of the fastest tile.
+
+**(4) Calibration coverage.** Every skipped tile is now logged with its reason (`runs/calib_<name>_skipped_*.csv`), and the profile stores per-family coverage:
+
+| GPU (round-6 calibration) | fp8 tiles timed / grid | fp8 tried | fp8 skipped (reason) |
+|---|---|---|---|
+| RTX 6000 Ada | 383 / 449 | 449 | 66 spills |
+| L40S | 383 / 449 | 449 | 66 spills |
+| H100 | **276 / 451** | **333** (eff stage stopped) | 48 spills, 9 over the old 99 KiB limit |
+
+For H100 bf16: 331 / 412 and 335 / 412 timed, with 55–57 spills and 20–22 over the old 99 KiB limit per layout.
+
+**What this means.**
+- On H100, fp8 tiles with 128 accumulator values per thread spill in *every* Triton GEMM kernel this torch/Triton version produces for `_scaled_mm`'s default precision. That includes the large tiles that the tritonBLAS-style baseline and Inductor time as fastest.
+- The pre-registered no-spill rule therefore removes the large fp8 tiles from our search space on H100. Whether to admit spilling tiles is a decision for you. It needs an amendment to R5-C. The H1 verdict will show whether those tiles are actually the fast ones (criterion 2).
+- The H100 bf16 and fp8 results in sections 2–7 used a calibration whose fp8 kernels were not the ones that ran. Treat the H100 fp8 diagnosis as superseded by this section, pending the env check.

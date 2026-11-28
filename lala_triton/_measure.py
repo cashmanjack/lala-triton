@@ -1,4 +1,7 @@
-"""Sustained-protocol timing of one (shape, config) with our kernel (R5-C: warmup 0.5 s / window 1.5 s / cooldown 1 s by default)."""
+"""Sustained-protocol timing of one (shape, config) with our kernel (R5-C: warmup 0.5 s / window 1.5 s / cooldown 1 s by default).
+Round 7b: which kernel is timed depends on the GPU (inductor_kernel.kind): our transcription `kernels._mm` ('harness', default below SM 90; unchanged)
+or Inductor's own template compiled for exactly this config ('inductor', default on SM >= 90). meta always has n_regs, n_spills, shared, plus
+kernel (which one ran) and reason (why a config was skipped, '' if it was timed)."""
 import torch
 from .kernels import launch
 from ._sustained import make_graph, measure, buffer_sets
@@ -14,11 +17,26 @@ class Shape:
         self.sets = buffer_sets(M, N, K, dtype, layout)
     def close(self): del self.sets; torch.cuda.empty_cache()
 
-def time_cfg(sh, cfg, gpu, warmup_s=0.5, window_s=1.5, cooldown_s=1.0):
-    kern = launch(*sh.sets[0], cfg); torch.cuda.synchronize()        # compile + metadata
-    meta = dict(n_regs=kern.n_regs, n_spills=kern.n_spills, shared=kern.metadata.shared)
-    if meta['n_spills'] > 0 or meta['shared'] > smem_block_limit(): return None, meta
-    fns = [lambda a=a, b=b, c=c: launch(a, b, c, cfg) for a, b, c in sh.sets]
+def skip_reason(meta, allow_spills=False):
+    """'' if the config is feasible under R5-C (compiles, 0 spills, SMEM within the per-block limit), else the reason."""
+    if meta.get('template', '') is None: return 'no_template (Inductor lowered this GEMM without its mm template)'
+    if meta['n_spills'] > 0 and not allow_spills: return f"spills={meta['n_spills']} (n_regs={meta['n_regs']})"
+    if meta['shared'] > smem_block_limit(): return f"smem={meta['shared']}>{smem_block_limit()}"
+    return ''
+
+def time_cfg(sh, cfg, gpu, warmup_s=0.5, window_s=1.5, cooldown_s=1.0, kernel=None, allow_spills=False, tma=False):
+    from . import inductor_kernel as IK
+    kind = kernel or IK.kind()
+    if kind == 'harness':
+        kern = launch(*sh.sets[0], cfg); torch.cuda.synchronize()        # compile + metadata
+        meta = dict(n_regs=kern.n_regs, n_spills=kern.n_spills, shared=kern.metadata.shared)
+        fns = [lambda a=a, b=b, c=c: launch(a, b, c, cfg) for a, b, c in sh.sets]
+    else:
+        a0, b0, _ = sh.sets[0]
+        fn, meta = IK.compile_one(sh.M, sh.N, sh.K, sh.dtype, sh.layout, cfg, a0, b0, tma=tma)
+        fns = [lambda a=a, b=b: fn(a, b) for a, b, c in sh.sets]
+    meta['kernel'] = kind + ('+tma' if tma and kind == 'inductor' else ''); meta['reason'] = skip_reason(meta, allow_spills)
+    if meta['reason']: return None, meta
     g, L, est = make_graph(fns)
     res, _ = measure(g, L, gpu, warmup_s=warmup_s, window_s=window_s, cooldown_s=cooldown_s)
     del g

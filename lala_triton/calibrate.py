@@ -35,6 +35,24 @@ def rows(path):
     if '_eff_' in path and 'eff' not in hdr: hdr = EFF_COLS
     return [dict(zip(hdr, r)) for r in body]
 
+STD_META = ('n_regs', 'n_spills', 'shared')     # the only meta columns written to eff/lat CSVs (unchanged since round 5, so old files resume)
+SKIP_COLS = ['stage', 'dtype', 'layout', 'M', 'N', 'K', 'tile', 'kernel', 'reason', 'n_regs', 'n_spills', 'shared', 'ts']
+def log_skip(name, args, stage, dtype, layout, M, N, K, tk, meta):
+    """Round 7b: every tile that was not timed, with the reason, in runs/calib_<name>_skipped_<i>of<n>.csv."""
+    path = f'{RUNS}/calib_{name}_skipped_{args.shard[0]}of{args.shard[1]}.csv'
+    new = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, 'a', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=SKIP_COLS)
+        if new: w.writeheader()
+        w.writerow(dict(stage=stage, dtype=dtype, layout=layout, M=M, N=N, K=K, tile=tk, kernel=meta.get('kernel', ''), reason=meta.get('reason', ''),
+                        n_regs=meta.get('n_regs'), n_spills=meta.get('n_spills'), shared=meta.get('shared'), ts=time.strftime('%F %T')))
+    log('skip', stage, dtype, layout, M, N, K, tk, meta.get('reason', ''))
+
+def record_kernel(name, args):
+    """Which kernel this shard times (inductor_kernel.kind): written once per shard, read by build."""
+    from . import inductor_kernel as IK
+    k = IK.kind(); open(f'{RUNS}/calib_{name}_kernel_{args.shard[0]}of{args.shard[1]}.txt', 'w').write(k + '\n'); log('timing kernel:', k); return k
+
 # ---------------------------------------------------------------- micro
 def stage_micro(args, name):
     import torch, triton
@@ -121,8 +139,9 @@ def stage_eff(args, name, n_sm):
             if (dtype, layout, tk) in done: continue
             cfg = dict(t, G=8)
             try: res, meta = _measure.time_cfg(sh, cfg, args.gpu, *args.window)
-            except Exception as e: res, meta = None, dict(n_regs=-1, n_spills=-1, shared=-1); log('fail', dtype, layout, tk, repr(e)[:100])
-            row = dict(dtype=dtype, layout=layout, tile=tk, ok=int(res is not None), **meta)
+            except Exception as e: res, meta = None, dict(n_regs=-1, n_spills=-1, shared=-1, reason=f'compile/run error: {repr(e)[:150]}'); log('fail', dtype, layout, tk, repr(e)[:100])
+            if res is None: log_skip(name, args, 'eff', dtype, layout, Mx, Nx, Kx, tk, meta)
+            row = dict(dtype=dtype, layout=layout, tile=tk, ok=int(res is not None), **{k: meta[k] for k in STD_META})
             if res is not None:
                 row.update(ms=res['ms_per_gemm'], sm_clk=res['sm_clk_med'], power=res['power_mean'], eff=eff_of(Mx, Nx, Kx, dtype, cfg, res['ms_per_gemm'], n_sm, peak[dtype] * 1e12),
                            occ=M3.occupancy(meta['shared'], meta['n_regs'], t['num_warps'], lim))       # build recomputes both from raw columns
@@ -147,13 +166,37 @@ def stage_lat(args, name, n_sm):
                 if (dtype, str(M), str(N), str(K), tk) in done: continue
                 cfg = dict(t, G=8)
                 try: res, meta = _measure.time_cfg(sh, cfg, args.gpu, *args.window)
-                except Exception as e: res, meta = None, dict(n_regs=-1, n_spills=-1, shared=-1)
-                if res is None: continue
-                append(path, dict(dtype=dtype, layout=layout, M=M, N=N, K=K, tile=tk, ms=res['ms_per_gemm'], sm_clk=res['sm_clk_med'], **meta,
+                except Exception as e: res, meta = None, dict(n_regs=-1, n_spills=-1, shared=-1, reason=f'compile/run error: {repr(e)[:150]}')
+                if res is None: log_skip(name, args, 'lat', dtype, layout, M, N, K, tk, meta); continue
+                append(path, dict(dtype=dtype, layout=layout, M=M, N=N, K=K, tile=tk, ms=res['ms_per_gemm'], sm_clk=res['sm_clk_med'], **{k: meta[k] for k in STD_META},
                                   occ=M3.occupancy(meta['shared'], meta['n_regs'], t['num_warps'], lim)))
             log('lat', dtype, M, N, K); sh.close()
 
 # ---------------------------------------------------------------- build
+def coverage(R, name, nshard):
+    """Per family: grid size (this GPU's candidate tiles), tried, timed, skipped by reason class (from the eff CSV; reasons from the skip log
+    when it exists, else inferred from n_regs/n_spills/shared as round-5/6 files have no skip log)."""
+    from . import space
+    micro = json.load(open(f'{R}/calib_{name}_micro.json')); cc, lim, _ = resolve_limits(micro)
+    rr = sum([rows(f'{R}/calib_{name}_eff_{i}of{nshard}.csv') for i in range(nshard)], [])
+    out = {}
+    for dtype, layout in FAMS:
+        f = [r for r in rr if r['dtype'] == dtype and r['layout'] == layout]
+        grid = len(space.candidate_tiles(dtype, cc=cc, smem_block=lim['smem_block']))
+        why = {}
+        sk = [x for i in range(nshard) for x in rows(f'{R}/calib_{name}_skipped_{i}of{nshard}.csv') if x['stage'] == 'eff' and x['dtype'] == dtype and x['layout'] == layout]
+        if sk:      # round 7b and later: the logged reason
+            for x in sk:
+                k = x['reason'].split('=')[0].split(' ')[0].split(':')[0]; why[k] = why.get(k, 0) + 1
+        else:       # older files: infer from the stored columns
+            for r in f:
+                if r['ok'] == '1': continue
+                k = ('compile_error' if r['n_regs'] == '-1' else 'spills' if int(r['n_spills']) > 0 else 'smem' if int(r['shared']) > lim['smem_block']
+                     else 'smem>99KiB (pre-round-7 fixed limit)' if int(r['shared']) > 99 * 1024 else 'other')
+                why[k] = why.get(k, 0) + 1
+        out[f'{dtype}|{layout}'] = dict(grid=grid, tried=len(f), timed=sum(r['ok'] == '1' for r in f), not_tried=grid - len(f), skipped_by_reason=why)
+    return out
+
 def build(args, name):
     R = getattr(args, 'runs_dir', None) or RUNS
     micro = json.load(open(f'{R}/calib_{name}_micro.json'))
@@ -169,9 +212,13 @@ def build(args, name):
         eff.setdefault(k, {})[r['tile']] = eff_of(Mx, Nx, Kx, r['dtype'], cfg, float(r['ms']), n_sm, peak[r['dtype']] * 1e12)   # from raw ms, this profile's peak
         meta.setdefault(k, {})[r['tile']] = dict(occ=M3.occupancy(int(r['shared']), int(r['n_regs']), w, lim), n_regs=int(r['n_regs']), shared=int(r['shared']))
     mx = {k: max(v.values()) for k, v in eff.items()}
+    cov = coverage(R, name, args.shard[1])
+    kfiles = [f'{R}/calib_{name}_kernel_{i}of{args.shard[1]}.txt' for i in range(args.shard[1])]
+    kinds = sorted({open(f).read().strip() for f in kfiles if os.path.exists(f)})
     prof = Profile(name=name, gpu=micro['name'], n_sm=n_sm, cc=cc, l2_eff=l2, l2_eff_source=l2_src, hbm_bw=micro['hbm_bw'], l2_bw=micro['l2_bw'],
                    timing_knee_MiB=micro['timing_knee_MiB'], peak_tflops=peak, peak_source=peak_src, sm_limits=lim, sm_limits_source=lim_src,
-                   eff=eff, meta=meta, eff_max=mx, lat={'bf16': 5e-7, 'fp8': 5e-7},
+                   eff=eff, meta=meta, eff_max=mx, lat={'bf16': 5e-7, 'fp8': 5e-7}, coverage=cov,
+                   timing_kernel=(kinds[0] if len(kinds) == 1 else (','.join(kinds) if kinds else 'harness (not recorded: calibrated before round 7b)')),
                    notes='lala_triton REIMPLEMENTATION; eff calibrated sustained on 8192^3, G=8, recomputed at build from raw ms with peak_tflops; see PREREGISTRATION Amendments 5/5a/7.')
     # Amendment 7 part B (5h): clock headroom H = median SM clock on small-M latency calibration / median on 8192^3 eff calibration, clamped to [1, 3]
     ce = [float(r['sm_clk']) for r in sum([rows(f'{R}/calib_{name}_eff_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], []) if r.get('ok') == '1' and r.get('sm_clk')]
@@ -179,6 +226,7 @@ def build(args, name):
     if ce and cl:
         h = float(np.median(cl) / np.median(ce)); prof['clock'] = dict(eff_median_mhz=float(np.median(ce)), smallM_median_mhz=float(np.median(cl)), H_raw=h, H=min(3.0, max(1.0, h)))
     else: prof['clock'] = dict(H=1.0, note='no clock data in raw calibration files: 5h equals 5g on this profile')
+    for fam, c in cov.items(): log(f"coverage {fam}: {c['timed']}/{c['grid']} grid tiles timed, {c['tried']} tried, skipped {c['skipped_by_reason']}")
     if any(v > 1.0 for v in mx.values()): log(f'WARNING: eff > 1 in {mx}: the peak in use ({peak}) is below what was measured; check --peak-*')
     # fit lat per dtype on calibration small-M shapes only
     lat_rows = sum([rows(f'{R}/calib_{name}_lat_{i}of{args.shard[1]}.csv') for i in range(args.shard[1])], [])
@@ -232,6 +280,7 @@ def main():
     if args.shard[0] == 0: log('micro', stage_micro(args, name)['hbm_bw'])
     else:
         while not os.path.exists(f'{RUNS}/calib_{name}_micro.json'): time.sleep(5)
+    record_kernel(name, args)
     if not args.skip_eff: stage_eff(args, name, n_sm)
     stage_lat(args, name, n_sm)
     log(f'calibration shard done in {(time.time()-t0)/60:.1f} min')

@@ -116,9 +116,14 @@ class Bench:
         from lala_triton import model as M3_
         info = {}
         if method == 'cublas': f = self.base(dtype); return [lambda a=a, b=b: f(a, b) for a, b, c in sets], info
-        if method == 'oracle': 
+        if method == 'oracle':        # also used for the tritonBLAS-style pick. Round 7b: on SM >= 90 the kernel Inductor compiles (same as calibration)
             from lala_triton.kernels import launch
-            cfg = shape_cfg; info['cfg'] = json.dumps(cfg)
+            from lala_triton import inductor_kernel as IK
+            cfg = shape_cfg; info['cfg'] = json.dumps(cfg); info['kernel'] = IK.kind()
+            if IK.kind() == 'inductor':
+                a0, b0, _ = sets[0]; M_, K_ = a0.shape; N_ = b0.shape[1]
+                fn, meta = IK.compile_one(M_, N_, K_, dtype, self.layout, cfg, a0, b0, tma=self.tma); info.update(n_regs=meta['n_regs'], n_spills=meta['n_spills'])
+                return [lambda a=a, b=b: fn(a, b) for a, b, c in sets], info
             return [lambda a=a, b=b, c=c: launch(a, b, c, cfg) for a, b, c in sets], info
         if method == 'ours1tb':      # Amendment 5b tie-break selector (flag restored right after compile)
             from lala_triton import select as S
