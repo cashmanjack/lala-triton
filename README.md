@@ -67,3 +67,9 @@ A tritonBLAS-style baseline (my transcription of arXiv 2512.04226, not the autho
 - eff is calibrated on one shape (8192^3, G=8); small-M accuracy rests on the fitted latency term (see REPORT_5.md for its measured error).
 - The kernel used for calibration is our transcription of the Inductor template, not Inductor's own compiled kernel (round-3 check not repeated).
 - Calibration ran on a power-capped GPU; results on uncapped/HBM parts are unknown, and L2 partitioning (A100/H100) is untested.
+
+## Round 7 (REPORT_7.md, RUN_DONGYOON.md)
+- New methods: `ind_triton` (stock max-autotune restricted to Triton: the fair baseline for our Triton-only methods) and `ours_auto_h` (Hybrid strict, rule 5h, not adopted: it failed its tuning-cost criterion on Ada bf16). Every run now records which backend Inductor kept (`backend`, `win` columns). `--tma` turns on Inductor's persistent TMA template (fp8, SM >= 90). `--dry-run` lists the jobs.
+- The analysis (`eval/analyze_5d.py <tag> --dir DIR`, `eval/analyze_r6.py --glob ... --out ...`) reports every method against both baselines, with a cuBLAS column, and lists shapes where Inductor does not autotune (bf16 M=1) separately. Display names: `eval/verdicts.py` `DISPLAY`.
+- Profiles: the peak comes from the profile (datasheet table in `lala_triton/profile.py`), occupancy uses the GPU's own SM limits, and L2 comes from `--l2-eff-mib` or `--l2-eff-from-knee`; `l2_eff_source` says which. Rebuild from raw files with no GPU: `python3 -m lala_triton.calibrate --build-only --runs-dir <runs> --calib-name <name> --out profiles/<x>.json --l2-eff-from-knee --shard 0/<n>`.
+- Ada GPU work that is waiting for NVML: `bash eval/r7_launch_ada.sh` (checks nvidia-smi, NVML and quota first).
